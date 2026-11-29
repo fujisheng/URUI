@@ -33,6 +33,7 @@ namespace URUI.Hosting
         int documentRefreshDepth;
         bool flushing;
         bool stopping;
+        [NonSerialized] internal bool Quitting;
         Vector2Int viewport;
         internal Camera PreviewCamera;
         internal bool ManualDrive;
@@ -605,6 +606,11 @@ namespace URUI.Hosting
                 stopping = false;
                 FinishNativeCall();
             }
+        }
+
+        void OnApplicationQuit()
+        {
+            Quitting = true;
         }
 
         void OnEnable()

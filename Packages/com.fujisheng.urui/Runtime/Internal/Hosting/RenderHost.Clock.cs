@@ -8,6 +8,7 @@ namespace URUI.Internal.Hosting
     {
         bool clockProtocolChecked;
         double lastUITime = double.NaN;
+        bool initializedInPlayMode;
 
         internal void RebaseUIClock()
         {
@@ -16,6 +17,10 @@ namespace URUI.Internal.Hosting
 
         bool SynchronizeUIClock(bool reset = false)
         {
+            if (reset)
+            {
+                initializedInPlayMode = UnityEngine.Application.isPlaying;
+            }
             if (!clockProtocolChecked)
             {
                 try
@@ -38,6 +43,15 @@ namespace URUI.Internal.Hosting
             if (!reset && clock is UnityUIClock && double.IsFinite(now) && now >= 0 && now < lastUITime && lastUITime - now <= .000001)
             {
                 now = lastUITime;
+            }
+            if (!reset && !double.IsNaN(lastUITime) && clock is UnityUIClock)
+            {
+                var isPlayModeTeardown = (OwnerSurface && OwnerSurface.Quitting)
+                    || (initializedInPlayMode && !UnityEngine.Application.isPlaying);
+                if (isPlayModeTeardown && (!double.IsFinite(now) || now < lastUITime))
+                {
+                    return false;
+                }
             }
             if (!double.IsFinite(now) || now < 0 || !reset && !double.IsNaN(lastUITime) && now < lastUITime)
             {

@@ -574,6 +574,21 @@ namespace URUI.Tests
             }
         }
 
+        [Test]
+        public void NativeClockFreezesDuringApplicationQuitTeardown()
+        {
+            document.Surface.UIClock = UnityUIClock.Unscaled;
+            Load();
+            var host = root.GetComponentInChildren<URUI.Internal.Hosting.RenderHost>(true);
+            var last = typeof(URUI.Internal.Hosting.RenderHost).GetField("lastUITime", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var previous = document.Surface.UIClock.Now + 10.0;
+            last.SetValue(host, previous);
+            document.Surface.Quitting = true;
+
+            Assert.DoesNotThrow(() => document.SynchronizeLayout());
+            Assert.That((double)last.GetValue(host), Is.EqualTo(previous));
+        }
+
         struct EarlyUpdateClockProbe { }
 
         sealed class FixedUpdateClockProbe : MonoBehaviour
