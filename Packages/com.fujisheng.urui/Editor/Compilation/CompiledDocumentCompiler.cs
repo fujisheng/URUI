@@ -6,10 +6,12 @@ using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
 using URUI.Resources;
+using URUI.Documents;
 using URUI.Editor.Authoring;
 using URUI.Internal.Interop;
 using UnityEditor;
 using System.Globalization;
+using System.Threading;
 
 namespace URUI.Editor.Compilation
 {
@@ -234,11 +236,213 @@ namespace URUI.Editor.Compilation
             }
             var uri = HtmlResourceDependencies.ResolveUrl("/", sourceUrl);
             var resources = Normalize(dependencies);
-            var input = new Resource[resources.Length];
-            var resourceBytes = new byte[resources.Length][];
-            var pins = new GCHandle[resources.Length];
-            var uris = new IntPtr[resources.Length];
-            var sourceBytes = source.bytes;
+            var nativeFiles = new (string Source, byte[] Bytes)[resources.Length];
+            for (var i = 0; i < resources.Length; i++)
+            {
+                nativeFiles[i] = (resources[i].Source, resources[i].Asset.bytes);
+            }
+            return CompileCore(source.name, uri, source.bytes, source, resources, nativeFiles, null, fragment, isTransient: false);
+        }
+
+        public static CompiledDocumentAsset CompileFromDisk(CompiledDocumentAsset baseline, Func<string, string> urlToDiskPath)
+        {
+            if (!baseline)
+            {
+                throw new ArgumentNullException(nameof(baseline));
+            }
+            return CompileFromDisk(
+                baseline.SourceUrl,
+                baseline.AuthorSource,
+                baseline.Dependencies,
+                baseline.IsFragment,
+                urlToDiskPath,
+                fallbackBytes: null,
+                assetName: baseline.name);
+        }
+
+        internal static CompiledDocumentAsset CompileFromDisk(
+            string sourceUrl,
+            TextAsset authorSource,
+            IReadOnlyList<TextResource> baselineDependencies,
+            bool isFragment,
+            Func<string, string> urlToDiskPath,
+            Func<string, byte[]> fallbackBytes = null,
+            string assetName = null)
+        {
+            if (string.IsNullOrWhiteSpace(sourceUrl))
+            {
+                throw new ArgumentException("CompileFromDisk requires a non-empty sourceUrl.", nameof(sourceUrl));
+            }
+            var uri = HtmlResourceDependencies.ResolveUrl("/", sourceUrl);
+            var baselineMap = new Dictionary<string, TextAsset>(StringComparer.Ordinal);
+            if (baselineDependencies != null)
+            {
+                for (var i = 0; i < baselineDependencies.Count; i++)
+                {
+                    var dep = baselineDependencies[i];
+                    if (!string.IsNullOrEmpty(dep.Source) && dep.Asset)
+                    {
+                        baselineMap[dep.Source] = dep.Asset;
+                    }
+                }
+            }
+
+            string authorAssetPath = authorSource ? AssetDatabase.GetAssetPath(authorSource) : null;
+            string authorDiskPath = !string.IsNullOrEmpty(authorAssetPath) ? Path.GetFullPath(authorAssetPath) : null;
+            var diskPathCache = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            string ResolveDiskPath(string requested)
+            {
+                if (diskPathCache.TryGetValue(requested, out var cached))
+                {
+                    return cached;
+                }
+                var fromMount = urlToDiskPath?.Invoke(requested);
+                if (!string.IsNullOrEmpty(fromMount) && File.Exists(fromMount))
+                {
+                    return diskPathCache[requested] = Path.GetFullPath(fromMount);
+                }
+                if (string.Equals(requested, uri, StringComparison.Ordinal) && !string.IsNullOrEmpty(authorDiskPath) && File.Exists(authorDiskPath))
+                {
+                    return diskPathCache[requested] = authorDiskPath;
+                }
+                if (baselineMap.TryGetValue(requested, out var baseAsset) && baseAsset)
+                {
+                    var assetPath = AssetDatabase.GetAssetPath(baseAsset);
+                    if (!string.IsNullOrEmpty(assetPath))
+                    {
+                        var full = Path.GetFullPath(assetPath);
+                        if (File.Exists(full))
+                        {
+                            return diskPathCache[requested] = full;
+                        }
+                    }
+                }
+                if (!string.IsNullOrEmpty(authorDiskPath))
+                {
+                    var relative = RelativePosixUri(uri, requested);
+                    var combined = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(authorDiskPath) ?? "", Uri.UnescapeDataString(relative)));
+                    if (File.Exists(combined))
+                    {
+                        return diskPathCache[requested] = combined;
+                    }
+                }
+                return null;
+            }
+
+            byte[] LoadDiskOrBaselineBytes(string requested)
+            {
+                var diskPath = ResolveDiskPath(requested);
+                if (!string.IsNullOrEmpty(diskPath))
+                {
+                    return ReadFileWithRetry(diskPath);
+                }
+                if (string.Equals(requested, uri, StringComparison.Ordinal) && authorSource)
+                {
+                    return authorSource.bytes;
+                }
+                if (baselineMap.TryGetValue(requested, out var baseAsset) && baseAsset)
+                {
+                    return baseAsset.bytes;
+                }
+                var extra = fallbackBytes?.Invoke(requested);
+                if (extra != null)
+                {
+                    return extra;
+                }
+                throw new FileNotFoundException("Missing live-reload dependency on disk: " + requested, requested);
+            }
+
+            var sourceBytes = LoadDiskOrBaselineBytes(uri);
+            var graph = HtmlResourceDependencies.CollectFromBytes(uri, LoadDiskOrBaselineBytes, isFragment);
+            var rawFiles = graph.RawFiles;
+            var nativeFiles = new (string Source, byte[] Bytes)[rawFiles.Count];
+            var staticResources = new List<TextResource>(rawFiles.Count);
+            var extraResources = new List<EditorLiveResource>();
+
+            var assetsRoot = Path.GetFullPath("Assets");
+            if (!assetsRoot.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+            {
+                assetsRoot += Path.DirectorySeparatorChar;
+            }
+            var pathComparison =
+#if UNITY_EDITOR_OSX || UNITY_EDITOR_WIN
+                StringComparison.OrdinalIgnoreCase;
+#else
+                StringComparison.Ordinal;
+#endif
+
+            for (var i = 0; i < rawFiles.Count; i++)
+            {
+                var file = rawFiles[i];
+                nativeFiles[i] = (file.Source, file.Bytes);
+                if (baselineMap.TryGetValue(file.Source, out var baselineAsset) && baselineAsset)
+                {
+                    staticResources.Add(new TextResource(file.Source, baselineAsset));
+                    continue;
+                }
+                if (diskPathCache.TryGetValue(file.Source, out var diskPath) &&
+                    diskPath.StartsWith(assetsRoot, pathComparison))
+                {
+                    var assetRelPath = "Assets/" + diskPath.Substring(assetsRoot.Length).Replace('\\', '/');
+                    var loadedAsset = AssetDatabase.LoadAssetAtPath<TextAsset>(assetRelPath);
+                    if (loadedAsset)
+                    {
+                        staticResources.Add(new TextResource(file.Source, loadedAsset));
+                        continue;
+                    }
+                }
+                if (file.IsFont)
+                {
+                    extraResources.Add(new EditorLiveResource(file.Source, file.Bytes));
+                }
+            }
+
+            var resolvedName = !string.IsNullOrEmpty(assetName) ? assetName : Path.GetFileNameWithoutExtension(uri);
+            return CompileCore(
+                resolvedName,
+                uri,
+                sourceBytes,
+                authorSource,
+                staticResources.ToArray(),
+                nativeFiles,
+                extraResources.Count > 0 ? extraResources.ToArray() : null,
+                isFragment,
+                isTransient: true);
+        }
+
+        internal static byte[] ReadFileWithRetry(string fullPath)
+        {
+            const int MaxAttempts = 3;
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    return File.ReadAllBytes(fullPath);
+                }
+                catch (IOException) when (attempt + 1 < MaxAttempts)
+                {
+                    Thread.Sleep(20);
+                }
+            }
+        }
+
+        static CompiledDocumentAsset CompileCore(
+            string assetName,
+            string uri,
+            byte[] sourceBytes,
+            TextAsset authorSource,
+            TextResource[] staticResources,
+            (string Source, byte[] Bytes)[] nativeFiles,
+            EditorLiveResource[] extraResources,
+            bool fragment,
+            bool isTransient)
+        {
+            var input = new Resource[nativeFiles.Length];
+            var resourceSources = new string[nativeFiles.Length];
+            var resourceBytes = new byte[nativeFiles.Length][];
+            var pins = new GCHandle[nativeFiles.Length];
+            var uris = new IntPtr[nativeFiles.Length];
             var text = new UTF8Encoding(false, true).GetString(sourceBytes);
             if (text.IndexOf('\0') >= 0)
             {
@@ -246,12 +450,14 @@ namespace URUI.Editor.Compilation
             }
             try
             {
-                for (var i = 0; i < resources.Length; i++)
+                for (var i = 0; i < nativeFiles.Length; i++)
                 {
-                    var bytes = resources[i].Asset.bytes;
+                    var item = nativeFiles[i];
+                    var bytes = item.Bytes;
+                    resourceSources[i] = item.Source;
                     resourceBytes[i] = bytes;
                     pins[i] = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-                    var name = Encoding.UTF8.GetBytes(resources[i].Source + '\0');
+                    var name = Encoding.UTF8.GetBytes(item.Source + '\0');
                     uris[i] = Marshal.AllocHGlobal(name.Length);
                     Marshal.Copy(name, 0, uris[i], name.Length);
                     input[i] = new Resource
@@ -276,18 +482,23 @@ namespace URUI.Editor.Compilation
                 var asset = ScriptableObject.CreateInstance<CompiledDocumentAsset>();
                 try
                 {
-                    asset.name = source.name;
-                    var fingerprint = Fingerprint(sourceBytes, uri, resources, resourceBytes, fragment);
-                    asset.Initialize(uri, encoded, fingerprint, resources, fragment, source);
+                    if (isTransient)
+                    {
+                        asset.hideFlags = HideFlags.HideAndDontSave;
+                    }
+                    asset.name = assetName;
+                    var fingerprint = Fingerprint(sourceBytes, uri, resourceSources, resourceBytes, fragment);
+                    asset.Initialize(uri, encoded, fingerprint, staticResources, fragment, authorSource);
+                    asset.EditorExtraResources = extraResources;
                     var templates = new List<CompiledTemplate>();
                     if (!fragment)
                     {
-                        for (var i = 0; i < resources.Length; i++)
+                        for (var i = 0; i < nativeFiles.Length; i++)
                         {
-                            var resource = resources[i];
-                            if (resource.Source != uri && resource.Source.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+                            var file = nativeFiles[i];
+                            if (file.Source != uri && file.Source.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
                             {
-                                templates.Add(CompileTemplate(encoded, fingerprint, resource, resourceBytes[i]));
+                                templates.Add(CompileTemplate(encoded, fingerprint, file.Source, file.Bytes));
                             }
                         }
                     }
@@ -302,7 +513,7 @@ namespace URUI.Editor.Compilation
             }
             finally
             {
-                for (var i = 0; i < resources.Length; i++)
+                for (var i = 0; i < nativeFiles.Length; i++)
                 {
                     if (pins[i].IsAllocated)
                     {
@@ -316,27 +527,27 @@ namespace URUI.Editor.Compilation
             }
         }
 
-        static CompiledTemplate CompileTemplate(byte[] parent, string fingerprint, TextResource source, byte[] bytes)
+        static CompiledTemplate CompileTemplate(byte[] parent, string fingerprint, string sourceUrl, byte[] bytes)
         {
             var html = new UTF8Encoding(false, true).GetString(bytes);
             if (html.IndexOf('\0') >= 0)
             {
-                throw new InvalidOperationException("HTML 片段不能包含 NUL：" + source.Source);
+                throw new InvalidOperationException("HTML 片段不能包含 NUL：" + sourceUrl);
             }
             var encoded = new byte[65536];
-            var status = urui_compile_template(parent, parent.Length, html, source.Source, encoded, encoded.Length, out var required);
+            var status = urui_compile_template(parent, parent.Length, html, sourceUrl, encoded, encoded.Length, out var required);
             if (status == NativeStatus.BufferTooSmall && required > encoded.Length)
             {
                 encoded = new byte[required];
-                status = urui_compile_template(parent, parent.Length, html, source.Source, encoded, encoded.Length, out required);
+                status = urui_compile_template(parent, parent.Length, html, sourceUrl, encoded, encoded.Length, out required);
             }
             if (status != NativeStatus.Ok)
             {
-                throw new InvalidOperationException("URUI 片段编译失败：" + source.Source + "：" + NativeMethods.LastError(0));
+                throw new InvalidOperationException("URUI 片段编译失败：" + sourceUrl + "：" + NativeMethods.LastError(0));
             }
             Array.Resize(ref encoded, required);
             var template = new CompiledTemplate();
-            template.Initialize(source.Source, encoded, fingerprint, ReadNodeIndex(encoded));
+            template.Initialize(sourceUrl, encoded, fingerprint, ReadNodeIndex(encoded));
             return template;
         }
 
@@ -408,15 +619,17 @@ namespace URUI.Editor.Compilation
 
         internal static string Fingerprint(TextAsset source, string uri, IReadOnlyList<TextResource> dependencies, bool fragment)
         {
+            var sources = new string[dependencies.Count];
             var resourceBytes = new byte[dependencies.Count][];
             for (var i = 0; i < dependencies.Count; i++)
             {
+                sources[i] = dependencies[i].Source;
                 resourceBytes[i] = dependencies[i].Asset.bytes;
             }
-            return Fingerprint(source.bytes, uri, dependencies, resourceBytes, fragment);
+            return Fingerprint(source.bytes, uri, sources, resourceBytes, fragment);
         }
 
-        static string Fingerprint(byte[] sourceBytes, string uri, IReadOnlyList<TextResource> dependencies, byte[][] resourceBytes, bool fragment)
+        static string Fingerprint(byte[] sourceBytes, string uri, IReadOnlyList<string> resourceSources, byte[][] resourceBytes, bool fragment)
         {
             using var content = new MemoryStream();
             using (var writer = new BinaryWriter(content, Encoding.UTF8, true))
@@ -426,9 +639,9 @@ namespace URUI.Editor.Compilation
                 writer.Write(fragment);
                 writer.Write(uri);
                 WriteBytes(writer, sourceBytes);
-                for (var i = 0; i < dependencies.Count; i++)
+                for (var i = 0; i < resourceSources.Count; i++)
                 {
-                    writer.Write(dependencies[i].Source);
+                    writer.Write(resourceSources[i]);
                     WriteBytes(writer, resourceBytes[i]);
                 }
             }

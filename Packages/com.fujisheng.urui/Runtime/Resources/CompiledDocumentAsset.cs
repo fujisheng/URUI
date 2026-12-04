@@ -32,6 +32,8 @@ namespace URUI.Resources
         [SerializeField]
         TextAsset authorSource;
         internal TextAsset AuthorSource => authorSource;
+        [NonSerialized]
+        internal URUI.Documents.EditorLiveResource[] EditorExtraResources;
 #endif
         /// <summary>
         /// 编译时的规范来源 URL，用于相对资源和诊断。

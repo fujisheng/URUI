@@ -16,7 +16,7 @@ The repository hosts three loosely coupled Unity packages cleanly separated into
 | `Runtime/Resources` | `TextResource`, `ImageAsset`, `ImageLease`, `GpuRetirement` |
 | `Runtime/Styles`, `Runtime/Animation` | Computed styles, monotonic `IUIClock`, `SequencePlayer`, `StaggeredReveal`, `BezierMotion` |
 | `Runtime/Media`, `Runtime/Rendering` | Video playback output and custom painter / shader effect / SRP contracts |
-| `Runtime/Internal` | Internal `RenderHost`, C ABI13 P/Invoke interop, `render-plan9` batching & parameter pages |
+| `Runtime/Internal` | Internal `RenderHost`, C ABI14 P/Invoke interop, `render-plan9` batching & parameter pages |
 | `Runtime/Debug` | `URUI_DEBUG`-guarded profiling diagnostics (compiled out in default releases) |
 | `Runtime/Resources/URUI`, `Runtime/Plugins` | Built-in base CSS/shaders/fonts and 7-platform native `URUIBridge` binaries |
 | `Editor` | HTML/CSS importers, `CompiledDocumentCompiler`, validation guards, sample menus |

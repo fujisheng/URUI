@@ -93,7 +93,11 @@ namespace URUI.Documents
                     CompiledFingerprint = compiled ? compiled.Fingerprint : null,
                     TextResources = files.Length == 0 ? Array.Empty<URUI.Resources.TextResource>() : (URUI.Resources.TextResource[])files.Clone(),
                     Images = images,
+#if UNITY_EDITOR
+                    ImageResolver = WrapEditorImageResolver(imageResolver)
+#else
                     ImageResolver = imageResolver
+#endif
                 };
                 if (previous != null && NativeMethods.urui_document_set_replacement(surfaceHandle, handle, previous.Handle) != NativeStatus.Ok)
                 {
@@ -103,6 +107,12 @@ namespace URUI.Documents
                 surface.Bind(surfaceHandle, handle, this);
                 effects?.ConfigureDocument(surfaceHandle, handle);
                 host.RegisterDocumentResources(handle, requestedUrl, staged.TextResources, staged.Images);
+#if UNITY_EDITOR
+                if (isCompiled)
+                {
+                    RegisterEditorExtraResources(surfaceHandle, handle, compiled);
+                }
+#endif
                 StartEvents();
                 using (loadNativeMarker.Auto())
                 {
@@ -139,6 +149,7 @@ namespace URUI.Documents
                 committed = true;
 #if UNITY_EDITOR
                 CaptureAuthoringProvenance();
+                OnEditorContentCommitted(compiled);
 #endif
             }
             catch
@@ -184,6 +195,12 @@ namespace URUI.Documents
                 NotifyLifecycle(Loaded);
             }
             FinishNativeCall();
+#if UNITY_EDITOR
+            if (committed && this && IsLoaded)
+            {
+                URUI.Hosting.Surface.NotifyEditorDocumentLoaded(this);
+            }
+#endif
         }
 
         URUI.Resources.TextResource[] CompiledResources(URUI.Resources.CompiledDocumentAsset asset)
@@ -236,7 +253,11 @@ namespace URUI.Documents
             }
             loadRequested = false;
             requestedMarkup = null;
+#if UNITY_EDITOR
+            ReleaseContent(clearDelegatesAfterRelease: false, disposeEditorTransient: true);
+#else
             ReleaseContent(clearDelegatesAfterRelease: false);
+#endif
         }
     }
 }

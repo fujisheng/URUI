@@ -34,7 +34,7 @@ URP integration is runnable in `SampleProject` (with 3D stage compositing, Rende
 
 ## Native Plugins & Protocol Version
 
-The complete package bundles `Runtime/Plugins` and C++ headers under `Native~`. Current protocol versions are **ABI13 / render-plan9 / element4 / style4 / effect7 / filter3 / animation1** (172 production C exports, `URUI_DEBUG` disabled by default). Build hashes and per-platform symbol verification live in [PLUGINS.json](PLUGINS.json).
+The complete package bundles `Runtime/Plugins` and C++ headers under `Native~`. Current protocol versions are **ABI14 / render-plan9 / element4 / style4 / effect7 / filter3 / animation1** (173 production C exports, `URUI_DEBUG` disabled by default). Build hashes and per-platform symbol verification live in [PLUGINS.json](PLUGINS.json).
 
 Before replacing a loaded native dynamic library in Editor or Player, close the process first, replace the complete matching package/plugin set, and relaunch. Never mix C# scripts from one package release with native libraries from another. macOS ARM64 and x86_64 are shipped as separate single-architecture plugins.
 

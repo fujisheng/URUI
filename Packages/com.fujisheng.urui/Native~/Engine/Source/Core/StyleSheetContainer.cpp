@@ -67,6 +67,17 @@ namespace URUI
         return result;
     }
 
+    bool StyleSheetContainer::LoadStyleSheetContainerWithSpecification(
+        Stream* stream, int begin_line_number, SharedPtr<PropertySpecification>& specification,
+        const std::function<PropertySpecification&()>& ensure_mutable, Vector<Diagnostic>* diagnostics)
+    {
+        resource_error.clear();
+        StyleSheetParser parser(specification.get(), diagnostics, ensure_mutable);
+        const bool result = parser.Parse(media_blocks, stream, begin_line_number);
+        property_specifications.push_back(specification);
+        return result;
+    }
+
     void StyleSheetContainer::SetOrigin(CssOrigin origin)
     {
         for (auto& block : media_blocks)

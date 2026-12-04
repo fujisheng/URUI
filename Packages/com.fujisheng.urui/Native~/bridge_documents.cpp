@@ -1,17 +1,41 @@
 #include "bridge_runtime.h"
 #include "Engine/Source/Core/CompiledDocument.h"
+#include "Engine/Source/Core/DocumentFontContext.h"
+#include "Engine/Source/Core/DocumentHeader.h"
 #include "Engine/Source/Core/HtmlBuilder.h"
 #include "Engine/Source/Core/HtmlParser.h"
+#include "Engine/Source/Core/StreamFile.h"
+#include "Engine/Source/Core/StyleSheetFactory.h"
+#include <URUI/Core/PropertySpecification.h>
 #include <URUI/Core/StreamMemory.h>
+#include <URUI/Core/StyleSheet.h>
 #include <URUI/Core/StyleSheetContainer.h>
+#include <URUI/Core/StyleSheetSpecification.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <unordered_map>
+#include <utility>
 
 namespace URUI::Bridge
 {
     namespace
     {
+        class OverlayResourceContext final : public URUI::ResourceContext
+        {
+            URUI::FileInterface* files;
+
+        public:
+            OverlayResourceContext(uint64_t identity, uint64_t owner, URUI::FileInterface* files)
+                : ResourceContext(identity, owner), files(files)
+            {
+            }
+            URUI::FileInterface* GetFileInterface() const override
+            {
+                return files;
+            }
+        };
+
         void ApplyPresentation(SurfaceContext& surface, DocumentState& state)
         {
             if (auto* root = state.Element())
@@ -803,6 +827,300 @@ extern "C"
     catch (...)
     {
         EngineRuntime::SetThreadError("Native stylesheet resource failed");
+        return URUI_ERR_INTERNAL;
+    }
+
+    int urui_document_reload_stylesheets(URUISurfaceHandle surfaceHandle, URUIDocumentHandle owner, const char* html,
+                                         const char* source_url, const URUICompileResource* resources,
+                                         int resource_count, const URUIExtraStyleSheet* extras, int extra_count)
+    try
+    {
+        SurfaceContext* surface = nullptr;
+        int status = LookupSurface(surfaceHandle, surface, true, true);
+        if (status != URUI_OK)
+        {
+            return status;
+        }
+        DocumentState* state = nullptr;
+        status = LookupDocument(*surface, owner, state, true, true);
+        if (status != URUI_OK)
+        {
+            return status;
+        }
+        if (state->loading || state->fragment)
+        {
+            return URUI_ERR_REENTRANCY;
+        }
+        auto* document = state->Element();
+        if (!document || !html || !*html || !source_url || !*source_url || resource_count < 0 ||
+            (resource_count > 0 && !resources) || extra_count < 0 || (extra_count > 0 && !extras))
+        {
+            return URUI_ERR_INVALID_ARG;
+        }
+        for (int i = 0; i < resource_count; ++i)
+        {
+            const auto& entry = resources[i];
+            if (!entry.uri || !*entry.uri || entry.length < 0 || (entry.length > 0 && !entry.bytes))
+            {
+                return URUI_ERR_INVALID_ARG;
+            }
+        }
+        for (int i = 0; i < extra_count; ++i)
+        {
+            const auto& extra = extras[i];
+            if (!extra.css || !*extra.css || !extra.source_url || !*extra.source_url ||
+                (extra.before_author != 0 && extra.before_author != 1) || extra.reserved != 0)
+            {
+                return URUI_ERR_INVALID_ARG;
+            }
+        }
+
+        ActiveSurfaceScope scope(surface);
+        auto parsed = URUI::ParseHtmlDocument(html, source_url);
+        if (!parsed)
+        {
+            return InvalidHtml(*surface, parsed.diagnostics);
+        }
+        URUI::DocumentHeader header;
+        URUI::Vector<URUI::Diagnostic> headerDiagnostics;
+        if (!URUI::CollectHtmlHeader(*parsed.document, header, headerDiagnostics))
+        {
+            if (headerDiagnostics.empty())
+            {
+                surface->SetError("Missing document html element.");
+                return URUI_ERR_VALIDATION;
+            }
+            return InvalidHtml(*surface, headerDiagnostics);
+        }
+        if (!headerDiagnostics.empty())
+        {
+            return InvalidHtml(*surface, headerDiagnostics);
+        }
+
+        ResourceFiles overlay(state->resources ? state->resources->GetFileInterface()
+                                               : document->GetResourceFileInterface());
+        std::unordered_map<URUI::String, std::pair<const uint8_t*, size_t>> overlayEntries;
+        overlayEntries.reserve(size_t(resource_count));
+        for (int i = 0; i < resource_count; ++i)
+        {
+            const auto& entry = resources[i];
+            const auto canonical = CanonicalResourceUrl(entry.uri);
+            auto copy = std::make_shared<std::vector<uint8_t>>();
+            if (entry.length > 0)
+            {
+                copy->assign(entry.bytes, entry.bytes + entry.length);
+            }
+            overlay.SetShared(canonical, std::move(copy));
+            overlayEntries[canonical] = {entry.bytes, size_t(entry.length)};
+        }
+
+        auto buildSheets = [&](URUI::SharedPtr<URUI::PropertySpecification>& spec,
+                               const std::function<URUI::PropertySpecification&()>& ensureMutable,
+                               URUI::SharedPtr<URUI::StyleSheetContainer>& outContainer) -> int
+        {
+            outContainer.reset();
+            for (const URUI::DocumentHeader::Resource& css : header.css)
+            {
+                URUI::SharedPtr<URUI::StyleSheetContainer> sheet;
+                URUI::Vector<URUI::Diagnostic> diagnostics;
+                bool ok = false;
+                if (css.is_inline)
+                {
+                    if (css.origin == URUI::CssOrigin::UserAgent)
+                    {
+                        sheet = URUI::StyleSheetFactory::GetUserAgentStyleSheet(css.content);
+                        ok = static_cast<bool>(sheet);
+                    }
+                    if (!ok)
+                    {
+                        sheet = URUI::MakeShared<URUI::StyleSheetContainer>();
+                        URUI::StreamMemory stream(reinterpret_cast<const URUI::byte*>(css.content.c_str()),
+                                                  css.content.size());
+                        stream.SetSourceURL(css.path);
+                        ok = sheet->LoadStyleSheetContainerWithSpecification(&stream, css.line, spec, ensureMutable,
+                                                                             &diagnostics);
+                        if (ok)
+                        {
+                            sheet->SetOrigin(css.origin);
+                        }
+                    }
+                }
+                else
+                {
+                    sheet = URUI::MakeShared<URUI::StyleSheetContainer>();
+                    URUI::StreamFile stream(&overlay);
+                    if (!stream.Open(css.path))
+                    {
+                        surface->SetError("Stylesheet could not be loaded: " + css.path);
+                        return URUI_ERR_VALIDATION;
+                    }
+                    ok = sheet->LoadStyleSheetContainerWithSpecification(&stream, 1, spec, ensureMutable, &diagnostics);
+                }
+                if (!ok || !diagnostics.empty())
+                {
+                    if (!diagnostics.empty())
+                    {
+                        return InvalidHtml(*surface, diagnostics);
+                    }
+                    surface->SetError("Invalid stylesheet: " + css.path);
+                    return URUI_ERR_VALIDATION;
+                }
+                if (outContainer)
+                {
+                    outContainer->MergeStyleSheetContainer(*sheet);
+                }
+                else
+                {
+                    outContainer = std::move(sheet);
+                }
+            }
+            for (int i = 0; i < extra_count; ++i)
+            {
+                const auto& extra = extras[i];
+                auto sheet = URUI::MakeShared<URUI::StyleSheetContainer>();
+                URUI::Vector<URUI::Diagnostic> diagnostics;
+                URUI::StreamMemory stream(reinterpret_cast<const URUI::byte*>(extra.css), std::strlen(extra.css));
+                stream.SetSourceURL(extra.source_url);
+                const bool ok = sheet->LoadStyleSheetContainerWithSpecification(&stream, 1, spec, ensureMutable,
+                                                                                &diagnostics);
+                if (!ok || !diagnostics.empty())
+                {
+                    if (!diagnostics.empty())
+                    {
+                        return InvalidHtml(*surface, diagnostics);
+                    }
+                    surface->SetError(URUI::String("Invalid stylesheet: ") + extra.source_url);
+                    return URUI_ERR_VALIDATION;
+                }
+                if (outContainer)
+                {
+                    outContainer = extra.before_author ? sheet->CombineStyleSheetContainer(*outContainer)
+                                                       : outContainer->CombineStyleSheetContainer(*sheet);
+                }
+                else
+                {
+                    outContainer = std::move(sheet);
+                }
+            }
+            return URUI_OK;
+        };
+
+        // Pass 1: zero-mutation validation against a cloned PropertySpecification and call-scoped ResourceFiles overlay.
+        auto freshSpec = URUI::SharedPtr<URUI::PropertySpecification>(
+            URUI::StyleSheetSpecification::GetSharedPropertySpecification()->Clone());
+        URUI::SharedPtr<URUI::StyleSheetContainer> candidate;
+        const int validateStatus = buildSheets(
+            freshSpec, [&]() -> URUI::PropertySpecification& { return *freshSpec; }, candidate);
+        if (validateStatus != URUI_OK)
+        {
+            return validateStatus;
+        }
+
+        const auto& oldSpec = static_cast<const URUI::ElementDocument*>(document)->GetStyleSpecification();
+        for (const URUI::PropertyId id : oldSpec.GetRegisteredProperties())
+        {
+            if (id < URUI::PropertyId::FirstCustomId)
+            {
+                continue;
+            }
+            const URUI::String& name = oldSpec.GetPropertyName(id);
+            if (name.compare(0, 2, "--") != 0)
+            {
+                continue;
+            }
+            const auto* oldDef = oldSpec.GetProperty(id);
+            const auto* newDef = freshSpec->GetProperty(name);
+            if (!oldDef || !newDef || oldDef->IsInherited() != newDef->IsInherited() ||
+                oldDef->GetRegistrationSyntax() != newDef->GetRegistrationSyntax() ||
+                (oldDef->GetRegistrationSyntax().empty() &&
+                 oldDef->GetDefaultValue()->unit != newDef->GetDefaultValue()->unit))
+            {
+                surface->SetError("Incompatible @property change requires full reload: " + name);
+                return URUI_ERR_STALE_REVISION;
+            }
+        }
+
+        URUI::Vector<URUI::FontFaceRule> validatedFontRules;
+        if (candidate && surface->context)
+        {
+            candidate->UpdateCompiledStyleSheet(surface->context);
+            if (const auto* compiledSheet = candidate->GetCompiledStyleSheet())
+            {
+                validatedFontRules = compiledSheet->GetFontFaceRules();
+                if (!validatedFontRules.empty())
+                {
+                    URUI::DocumentFontContext fontCheck;
+                    fontCheck.SetResourceContext(
+                        URUI::MakeShared<OverlayResourceContext>(0, owner, &overlay));
+                    if (!fontCheck.SetRules(validatedFontRules))
+                    {
+                        surface->SetError("Font face could not be loaded: " + fontCheck.GetFailedSource());
+                        return URUI_ERR_VALIDATION;
+                    }
+                }
+            }
+        }
+
+        // Pass 2: register new font resources into document-local files (skipping FileResourceCache) and swap live.
+        if (state->resources)
+        {
+            for (const auto& rule : validatedFontRules)
+            {
+                for (const auto& src : rule.sources)
+                {
+                    if (state->resources->HasLocalFile(src))
+                    {
+                        continue;
+                    }
+                    auto it = overlayEntries.find(src);
+                    if (it == overlayEntries.end())
+                    {
+                        const auto canonical = CanonicalResourceUrl(src.c_str());
+                        it = overlayEntries.find(canonical);
+                    }
+                    if (it != overlayEntries.end())
+                    {
+                        state->resources->RegisterLocalOverlay(src, it->second.first, it->second.second);
+                    }
+                }
+            }
+        }
+
+        auto liveSpec = document->GetStyleSpecificationStorage();
+        URUI::SharedPtr<URUI::StyleSheetContainer> committed;
+        const int commitStatus = buildSheets(
+            liveSpec,
+            [&]() -> URUI::PropertySpecification&
+            {
+                liveSpec = document->EnsureMutableStyleSpecificationStorage();
+                return *liveSpec;
+            },
+            committed);
+        if (commitStatus != URUI_OK)
+        {
+            return commitStatus;
+        }
+
+        const float dpRatio = surface->context ? surface->context->GetDensityIndependentPixelRatio() : 1.0f;
+        const URUI::Vector2f vpDimensions =
+            surface->context ? URUI::Vector2f(surface->context->GetDimensions()) : URUI::Vector2f(1.0f);
+        auto previousContainer = document->GetStyleSheetContainerStorage();
+        document->SetStyleSheetContainer(std::move(committed));
+        if (!document->GetFontContext().GetFailedSource().empty())
+        {
+            const URUI::String failed = document->GetFontContext().GetFailedSource();
+            document->SetStyleSheetContainer(previousContainer ? previousContainer->CloneMediaShell() : nullptr);
+            document->RefreshStyleProperties(dpRatio, vpDimensions);
+            surface->SetError("Font face could not be loaded: " + failed);
+            return URUI_ERR_VALIDATION;
+        }
+        document->RefreshStyleProperties(dpRatio, vpDimensions);
+        surface->renderer.MarkDocumentsChanged();
+        return URUI_OK;
+    }
+    catch (...)
+    {
+        EngineRuntime::SetThreadError("Native stylesheet reload failed");
         return URUI_ERR_INTERNAL;
     }
 

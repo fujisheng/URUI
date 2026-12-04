@@ -16,7 +16,7 @@
 | `Runtime/Resources` | `TextResource`、`ImageAsset`、资源租约与 GPU 安全退役帮助类 |
 | `Runtime/Styles`、`Runtime/Animation` | 计算样式快照、单调 `IUIClock`、`SequencePlayer`、`StaggeredReveal`、`BezierMotion` |
 | `Runtime/Media`、`Runtime/Rendering` | 视频纹理输出及自定义 Painter / 参数化 Shader / SRP 渲染契约 |
-| `Runtime/Internal` | `RenderHost`、C ABI13 原生互操作、`render-plan9` 合批、图层缓存与参数纹理页 |
+| `Runtime/Internal` | `RenderHost`、C ABI14 原生互操作、`render-plan9` 合批、图层缓存与参数纹理页 |
 | `Runtime/Debug` | 受 `URUI_DEBUG` 宏严格隔离的诊断实现（默认不编译进正式版） |
 | `Runtime/Resources/URUI`、`Runtime/Plugins` | 包内内置 CSS/Shader/默认字体及七平台原生 `URUIBridge` 二进制 |
 | `Editor` | 作者资产导入器、AOT `CompiledDocumentCompiler`、构建校验与示例入口菜单 |

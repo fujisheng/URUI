@@ -63,6 +63,9 @@ namespace URUI.Documents
             {
                 throw new InvalidOperationException("样式资源加载失败：" + asset.name);
             }
+#if UNITY_EDITOR
+            RecordEditorExtraStyleSheet(asset.text, sourceUrl, beforeAuthor);
+#endif
             MarkGeometryChanged();
         }
 

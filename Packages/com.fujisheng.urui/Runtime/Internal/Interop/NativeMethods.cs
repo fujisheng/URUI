@@ -24,14 +24,14 @@ namespace URUI.Internal.Interop
     }
 
     /// <summary>
-    /// 同步 C ABI v13 边界。结构字段顺序和宽度必须与 Native~/urui.h 完全一致。
+    /// 同步 C ABI v14 边界。结构字段顺序和宽度必须与 Native~/urui.h 完全一致。
     /// 所有 Surface 级接口显式传入 surface 句柄；原生返回的指针仅在调用窗口内借用。
     /// </summary>
     internal static partial class NativeMethods
     {
         const string Dll = NativeLibrary.Name;
 
-        internal const int ExpectedBridgeAbiVersion = 13;
+        internal const int ExpectedBridgeAbiVersion = 14;
         internal const int ExpectedRenderPlanVersion = 9;
         internal const int ExpectedCommandProtocolVersion = 3;
         internal const int ExpectedTextureProtocolVersion = 1;
@@ -98,6 +98,32 @@ namespace URUI.Internal.Interop
             [MarshalAs(UnmanagedType.LPUTF8Str)] string css,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string sourceUrl,
             int beforeAuthor);
+
+#if UNITY_EDITOR
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct EditorCompileResource
+        {
+            internal IntPtr Uri;
+            internal IntPtr Bytes;
+            internal int Length;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct EditorExtraStyleSheet
+        {
+            internal IntPtr Css;
+            internal IntPtr SourceUrl;
+            internal int BeforeAuthor;
+            internal int Reserved;
+        }
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int urui_document_reload_stylesheets(ulong surface, ulong documentHandle,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string html,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string sourceUrl,
+            [In] EditorCompileResource[] resources, int resourceCount,
+            [In] EditorExtraStyleSheet[] extras, int extraCount);
+#endif
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int urui_command_count(ulong surface);

@@ -724,6 +724,8 @@ namespace URUI.Editor.Localization
             ["Gradation Color2"] = new Entry("Gradation Color2", "渐变颜色 2"),
             ["Gradation Color3"] = new Entry("Gradation Color3", "渐变颜色 3"),
             ["Gradation Color4"] = new Entry("Gradation Color4", "渐变颜色 4"),
+            ["Live Reload in Play Mode"] = new Entry("Live Reload in Play Mode", "Play Mode 实时热重载"),
+            ["Reload Active Documents Now"] = new Entry("Reload Active Documents Now", "立即重载活动 UI 文档"),
         };
         static readonly Dictionary<string, Entry> english = CreateEnglishIndex();
         public static IReadOnlyDictionary<string, Entry> Entries => entries;

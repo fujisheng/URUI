@@ -52,7 +52,11 @@ namespace URUI.Documents
 
         void OnDisable()
         {
+#if UNITY_EDITOR
+            ReleaseContent(clearDelegatesAfterRelease: false, disposeEditorTransient: true);
+#else
             ReleaseContent(clearDelegatesAfterRelease: false);
+#endif
         }
 
         void OnDestroy()
@@ -60,10 +64,17 @@ namespace URUI.Documents
             destroying = true;
             // Preserve Unloaded subscribers when ReleaseContent is deferred until the
             // native dispatch unwinds; clear delegates only after retirement completes.
+#if UNITY_EDITOR
+            if (!ReleaseContent(clearDelegatesAfterRelease: true, disposeEditorTransient: true))
+#else
             if (!ReleaseContent(clearDelegatesAfterRelease: true))
+#endif
             {
                 ClearLifecycleDelegates();
             }
+#if UNITY_EDITOR
+            editorFallbackImageResolver = null;
+#endif
             if (!ReferenceEquals(surface, null))
             {
                 surface.Forget(this);
@@ -165,9 +176,9 @@ namespace URUI.Documents
         }
 
         // Returns true if deferred so OnDestroy keeps Unloaded subscribers alive until drain.
-        bool ReleaseContent(bool clearDelegatesAfterRelease)
+        bool ReleaseContent(bool clearDelegatesAfterRelease, bool disposeEditorTransient = false)
         {
-            if (DeferLifecycle(() => ReleaseContent(clearDelegatesAfterRelease)))
+            if (DeferLifecycle(() => ReleaseContent(clearDelegatesAfterRelease, disposeEditorTransient)))
             {
                 return true;
             }
@@ -177,6 +188,12 @@ namespace URUI.Documents
                 {
                     ClearLifecycleDelegates();
                 }
+#if UNITY_EDITOR
+                if (disposeEditorTransient)
+                {
+                    DisposeEditorTransientCompiled(restoreBaseline: !destroying);
+                }
+#endif
                 return false;
             }
             var target = activeContent;
@@ -187,6 +204,7 @@ namespace URUI.Documents
                 content = activeContent = null;
 #if UNITY_EDITOR
                 AuthoringRoot = null;
+                ClearEditorExtraStyleSheets();
 #endif
                 surface.MarkDocumentUnloaded(this);
                 RetireContent(target, notify: true);
@@ -199,8 +217,17 @@ namespace URUI.Documents
                 {
                     ClearLifecycleDelegates();
                 }
+#if UNITY_EDITOR
+                if (disposeEditorTransient)
+                {
+                    DisposeEditorTransientCompiled(restoreBaseline: !destroying);
+                }
+#endif
                 FinishNativeCall();
             }
+#if UNITY_EDITOR
+            URUI.Hosting.Surface.NotifyEditorDocumentUnloaded(this);
+#endif
             return false;
         }
     }

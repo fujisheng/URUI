@@ -124,6 +124,10 @@ public:
     {
         resources.insert_or_assign(source, std::move(bytes));
     }
+    bool HasResource(const URUI::String& source) const
+    {
+        return resources.find(source) != resources.end();
+    }
     URUI::FileHandle Open(const URUI::String& path) override
     {
         if (!next)

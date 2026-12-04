@@ -39,7 +39,7 @@ class Elements(unittest.TestCase):
         self.valid = self.fn("urui_element_ref_valid", I, U, U, U)
         self.attached = self.fn("urui_element_attached", I, U, U, U)
         self.pop = self.fn("urui_element_pop_click", I, U, U, P)
-        self.assertEqual(self.fn("urui_bridge_abi_version", I)(), 13)
+        self.assertEqual(self.fn("urui_bridge_abi_version", I)(), 14)
         surface = U()
         self.assertEqual(self.fn("urui_surface_create", I, I, I, P)(640, 480, C.byref(surface)), 1)
         self.surface = surface.value

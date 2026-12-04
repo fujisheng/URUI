@@ -325,6 +325,67 @@ namespace URUI.Hosting
             }
         }
 
+#if UNITY_EDITOR
+        internal static event Action<Document> EditorDocumentLoaded;
+        internal static event Action<Document> EditorDocumentUnloaded;
+
+        internal static void NotifyEditorDocumentLoaded(Document document)
+        {
+            var handlers = EditorDocumentLoaded;
+            if (handlers == null || !document)
+            {
+                return;
+            }
+            foreach (Action<Document> handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler(document);
+                }
+                catch (Exception error)
+                {
+                    Debug.LogException(error);
+                }
+            }
+        }
+
+        internal static void NotifyEditorDocumentUnloaded(Document document)
+        {
+            var handlers = EditorDocumentUnloaded;
+            if (handlers == null || ReferenceEquals(document, null))
+            {
+                return;
+            }
+            foreach (Action<Document> handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler(document);
+                }
+                catch (Exception error)
+                {
+                    Debug.LogException(error);
+                }
+            }
+        }
+
+        internal static void CopyEditorLoadedDocuments(List<Document> destination)
+        {
+            if (destination == null)
+            {
+                throw new ArgumentNullException(nameof(destination));
+            }
+            destination.Clear();
+            foreach (var document in owners.Values)
+            {
+                if (document && document.IsLoaded && !destination.Contains(document))
+                {
+                    destination.Add(document);
+                }
+            }
+        }
+#endif
+
         internal RenderHost Host => host;
 
         internal bool HasEffects

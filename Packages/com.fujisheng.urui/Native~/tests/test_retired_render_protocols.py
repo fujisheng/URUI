@@ -23,7 +23,7 @@ retired = [
 ]
 remaining = [name for name in retired if hasattr(lib, name)]
 assert not remaining, "Retired exports are still present: " + ", ".join(remaining)
-assert lib.urui_bridge_abi_version() == 13
+assert lib.urui_bridge_abi_version() == 14
 assert lib.urui_render_plan_version() == 9
 assert lib.urui_element_api_version() == 4
 print("Single render-plan ABI13/Plan9: retired exports absent")

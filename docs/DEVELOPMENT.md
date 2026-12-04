@@ -2,7 +2,7 @@
 
 **English** | [中文](DEVELOPMENT_ZH.md)
 
-Target Unity version: **`6000.3.22f1`**. Current native bridge contract: **`ABI13 / render-plan9 / element4 / 172 exports`**.
+Target Unity version: **`6000.3.22f1`**. Current native bridge contract: **`ABI14 / render-plan9 / element4 / 173 exports`**.
 
 ## 1. Repository Layout
 
@@ -23,7 +23,7 @@ python3 Tools/build-native-platforms.py
 Key environment/platform requirements:
 - Configure Unity Playback Engines or Android NDK / Emscripten environment variables as needed (`URUI_UNITY_PLAYBACK_ENGINES` or platform SDK roots).
 - Updates `Runtime/Plugins/**` and regenerates checksums/export lists inside `Packages/com.fujisheng.urui/Documentation~/PLUGINS.json`.
-- Always verify ABI alignment: **172 production `urui_` exports**, `required_abi_version == 13`, and clean `PublicApiContract` layout validation in Unity.
+- Always verify ABI alignment: **173 production `urui_` exports**, `required_abi_version == 14`, and clean `PublicApiContract` layout validation in Unity.
 
 ## 3. Running Verification Suites
 

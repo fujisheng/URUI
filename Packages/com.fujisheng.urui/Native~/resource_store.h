@@ -300,6 +300,23 @@ namespace URUI::Bridge
             files.SetShared(source, binding->bytes);
             bindings.insert_or_assign(source, std::move(binding));
         }
+        bool HasLocalFile(const URUI::String& source) const
+        {
+            return files.HasResource(source);
+        }
+        void RegisterLocalOverlay(const URUI::String& source, const uint8_t* bytes, size_t length)
+        {
+            if (retired)
+            {
+                throw std::logic_error("Resource generation is retired");
+            }
+            auto copy = std::make_shared<std::vector<uint8_t>>();
+            if (length)
+            {
+                copy->assign(bytes, bytes + length);
+            }
+            files.SetShared(source, std::move(copy));
+        }
         std::shared_ptr<DocumentResources> Clone(uint64_t identity, uint64_t owner) const
         {
             auto candidate = std::make_shared<DocumentResources>(identity, owner, group, cache, fallback);

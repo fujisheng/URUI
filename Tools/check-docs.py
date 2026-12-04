@@ -37,7 +37,7 @@ FORBIDDEN_PATTERNS = [
     ("CatalogLab", re.compile(r"Catalog\s*Lab", re.IGNORECASE)),
     ("North / 07", re.compile(r"North\s*/\s*07")),
     ("2532", re.compile(r"\b2532\b")),
-    ("ABI8-12", re.compile(r"\bABI(?:[89]|1[012])\b")),
+    ("ABI8-13", re.compile(r"\bABI(?:[89]|1[0123])\b")),
     ("render-plan1-8", re.compile(r"\brender-plan[1-8]\b")),
     ("artifacts/urui-", re.compile(r"artifacts/urui-")),
 ]

@@ -18,19 +18,48 @@ namespace URUI.Editor.Authoring
             Fragment,
             Font
         }
+        internal readonly struct RawFile
+        {
+            public readonly string Source;
+            public readonly byte[] Bytes;
+            public readonly bool IsFont;
+
+            public RawFile(string source, byte[] bytes, bool isFont)
+            {
+                Source = source;
+                Bytes = bytes;
+                IsFont = isFont;
+            }
+        }
+
+        internal sealed class RawDependencyResult
+        {
+            public IReadOnlyList<RawFile> RawFiles { get; }
+            public IReadOnlyCollection<string> ImageUrls { get; }
+
+            public RawDependencyResult(IReadOnlyList<RawFile> rawFiles, IReadOnlyCollection<string> imageUrls)
+            {
+                RawFiles = rawFiles;
+                ImageUrls = imageUrls;
+            }
+        }
+
         static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
         readonly List<TextResource> textFiles = new List<TextResource>();
+        readonly List<RawFile> rawFiles = new List<RawFile>();
         readonly SortedSet<string> imageUrls = new SortedSet<string>(StringComparer.Ordinal);
         readonly Dictionary<string, FileKind> visited = new Dictionary<string, FileKind>(StringComparer.Ordinal);
         readonly Func<string, TextAsset> load;
+        readonly Func<string, byte[]> loadBytes;
         readonly string documentUrl;
         public IReadOnlyList<TextResource> TextFiles => textFiles.AsReadOnly();
         public IReadOnlyCollection<string> ImageUrls => imageUrls;
 
-        HtmlResourceDependencies(string documentUrl, Func<string, TextAsset> load)
+        HtmlResourceDependencies(string documentUrl, Func<string, TextAsset> load, Func<string, byte[]> loadBytes)
         {
             this.documentUrl = documentUrl;
             this.load = load;
+            this.loadBytes = loadBytes;
         }
 
         /// <summary>
@@ -44,10 +73,24 @@ namespace URUI.Editor.Authoring
             }
             var source = ResolveUrl("/", htmlUri);
             RequireExtension(source, ".html");
-            var result = new HtmlResourceDependencies(source, load);
-            result.InspectHtml(result.Load(source), source, false);
+            var result = new HtmlResourceDependencies(source, load, null);
+            result.InspectHtml(result.LoadBytes(source, out _), source, false);
             result.textFiles.Sort((a, b) => string.CompareOrdinal(a.Source, b.Source));
             return result;
+        }
+
+        internal static RawDependencyResult CollectFromBytes(string htmlUri, Func<string, byte[]> loadBytes, bool fragment = false)
+        {
+            if (loadBytes == null)
+            {
+                throw new ArgumentNullException(nameof(loadBytes));
+            }
+            var source = ResolveUrl("/", htmlUri);
+            RequireExtension(source, ".html");
+            var result = new HtmlResourceDependencies(source, null, loadBytes);
+            result.InspectHtml(result.LoadBytes(source, out _), source, fragment);
+            result.rawFiles.Sort((a, b) => string.CompareOrdinal(a.Source, b.Source));
+            return new RawDependencyResult(result.rawFiles.AsReadOnly(), result.imageUrls);
         }
 
         static void RequireExtension(string uri, string extension)
@@ -93,26 +136,36 @@ namespace URUI.Editor.Authoring
             }
             var source = ResolveUrl("/", htmlUri);
             RequireExtension(source, ".html");
-            var result = new HtmlResourceDependencies(source, load);
-            result.InspectHtml(result.Load(source), source, true);
+            var result = new HtmlResourceDependencies(source, load, null);
+            result.InspectHtml(result.LoadBytes(source, out _), source, true);
             return result;
         }
 
-        TextAsset Load(string uri)
+        byte[] LoadBytes(string uri, out TextAsset asset)
         {
-            var asset = load(uri);
+            if (loadBytes != null)
+            {
+                asset = null;
+                var raw = loadBytes(uri);
+                if (raw == null)
+                {
+                    throw new InvalidOperationException("缺少作者依赖：" + uri);
+                }
+                return raw;
+            }
+            asset = load(uri);
             if (!asset)
             {
                 throw new InvalidOperationException("缺少作者依赖：" + uri);
             }
-            return asset;
+            return asset.bytes;
         }
 
-        static string ReadText(TextAsset asset, string uri)
+        static string DecodeUtf8(byte[] bytes, string uri)
         {
             try
             {
-                return StrictUtf8.GetString(asset.bytes);
+                return StrictUtf8.GetString(bytes);
             }
             catch (DecoderFallbackException error)
             {
@@ -140,15 +193,22 @@ namespace URUI.Editor.Authoring
                 return;
             }
             visited.Add(uri, kind);
-            var asset = Load(uri);
-            textFiles.Add(new TextResource(uri, asset));
+            var bytes = LoadBytes(uri, out var asset);
+            if (asset)
+            {
+                textFiles.Add(new TextResource(uri, asset));
+            }
+            if (loadBytes != null)
+            {
+                rawFiles.Add(new RawFile(uri, bytes, kind == FileKind.Font));
+            }
             if (kind == FileKind.StyleSheet)
             {
-                InspectCss(ReadText(asset, uri), uri);
+                InspectCss(DecodeUtf8(bytes, uri), uri);
             }
             if (kind == FileKind.Fragment)
             {
-                InspectHtml(asset, uri, true);
+                InspectHtml(bytes, uri, true);
             }
         }
 
@@ -160,9 +220,9 @@ namespace URUI.Editor.Authoring
             }
         }
 
-        void InspectHtml(TextAsset asset, string uri, bool fragment)
+        void InspectHtml(byte[] bytes, string uri, bool fragment)
         {
-            var result = HtmlCssValidator.Validate(ReadText(asset, uri), uri, fragment);
+            var result = HtmlCssValidator.Validate(DecodeUtf8(bytes, uri), uri, fragment);
             foreach (var issue in result.Diagnostics)
             {
                 if (issue.IsError)

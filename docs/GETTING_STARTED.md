@@ -68,6 +68,6 @@ public sealed class QuickGreeting : MonoBehaviour
 
 ## 4. Next Steps
 
-- Understand how `Surface`, `Document`, and `ABI13` work together: [Architecture Overview](ARCHITECTURE.md).
+- Understand how `Surface`, `Document`, and `ABI14` work together: [Architecture Overview](ARCHITECTURE.md).
 - Configure URP RenderGraph integration: [Render Pipeline & URP](RENDER_PIPELINE_URP.md).
 - Check supported CSS properties & HTML elements: [HTML/CSS Cheatsheet](HTML_CSS_CHEATSHEET.md).

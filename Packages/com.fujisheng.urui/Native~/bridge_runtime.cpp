@@ -1590,7 +1590,7 @@ using namespace URUI::Bridge;
 
 extern "C"
 {
-    int urui_bridge_abi_version(void) { return 13; }
+    int urui_bridge_abi_version(void) { return 14; }
     int urui_render_plan_version(void) { return 9; }
     int urui_command_protocol_version(void) { return 3; }
     int urui_texture_protocol_version(void) { return 1; }

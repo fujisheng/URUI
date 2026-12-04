@@ -25,7 +25,7 @@ class TextureProtocol(unittest.TestCase):
 
     def setUp(self):
         self.assertEqual(self.fn("urui_texture_protocol_version", I)(), 1)
-        self.assertEqual(self.fn("urui_bridge_abi_version", I)(), 13)
+        self.assertEqual(self.fn("urui_bridge_abi_version", I)(), 14)
         self.assertEqual(self.fn("urui_element_api_version", I)(), 4)
         self.assertEqual(C.sizeof(Command), 48)
         self.external = self.fn("urui_document_register_external_texture", I, U, U, S, I, I, U)

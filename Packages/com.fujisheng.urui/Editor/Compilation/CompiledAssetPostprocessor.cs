@@ -22,11 +22,26 @@ namespace URUI.Editor.Compilation
         [InitializeOnLoadMethod]
         static void OnReload()
         {
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             indexBuilt = false;
             reverseIndex.Clear();
             indexedCompiledAssets.Clear();
             all = true;
             Queue();
+        }
+
+        internal static bool HasPendingPlayModeChanges => changed.Count > 0 || all;
+
+        internal static bool ShouldDefer(bool isCompiling, bool isUpdating, bool isPlayingOrWillChange) =>
+            isCompiling || isUpdating || isPlayingOrWillChange;
+
+        static void OnPlayModeStateChanged(PlayModeStateChange state)
+        {
+            if (state == PlayModeStateChange.EnteredEditMode && HasPendingPlayModeChanges)
+            {
+                Queue();
+            }
         }
 
         static bool IsRelevantPath(string path)
@@ -129,9 +144,13 @@ namespace URUI.Editor.Compilation
         static void Refresh()
         {
             queued = false;
-            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+            if (ShouldDefer(EditorApplication.isCompiling, EditorApplication.isUpdating,
+                EditorApplication.isPlayingOrWillChangePlaymode))
             {
-                Queue();
+                if (!EditorApplication.isPlayingOrWillChangePlaymode)
+                {
+                    Queue();
+                }
                 return;
             }
             var paths = new HashSet<string>(changed, StringComparer.Ordinal);

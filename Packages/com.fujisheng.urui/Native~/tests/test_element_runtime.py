@@ -29,7 +29,7 @@ class ElementRuntime(unittest.TestCase):
         return value
 
     def setUp(self):
-        self.assertEqual(self.fn("urui_bridge_abi_version", I)(), 13)
+        self.assertEqual(self.fn("urui_bridge_abi_version", I)(), 14)
         self.assertEqual(self.fn("urui_element_api_version", I)(), 4)
         surface = U()
         self.assertEqual(self.fn("urui_surface_create", I, I, I, P)(640, 480, C.byref(surface)), 1)

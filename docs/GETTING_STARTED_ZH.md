@@ -67,6 +67,6 @@ public sealed class QuickGreeting : MonoBehaviour
 
 ## 4. 下一步阅读
 
-- 深入理解核心架构与 `ABI13`：`Surface` 与原生渲染计划 -> [架构说明](ARCHITECTURE_ZH.md)。
+- 深入理解核心架构与 `ABI14`：`Surface` 与原生渲染计划 -> [架构说明](ARCHITECTURE_ZH.md)。
 - 在 URP RenderGraph 中正确叠加透明 UI -> [URP 渲染管线集成](RENDER_PIPELINE_URP_ZH.md)。
 - 查阅 URUI 支持的 HTML 与 CSS 属性子集 -> [HTML/CSS 支持速查表](HTML_CSS_CHEATSHEET_ZH.md)。

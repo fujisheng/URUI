@@ -2,7 +2,7 @@
 
 **English** | [中文](README_ZH.md)
 
-Version: `0.8.0-preview.1` · Unity Baseline: `6000.3.22f1` · Native Protocol: `ABI13 / render-plan9 / element4 / 172 exports`
+Version: `0.8.0-preview.1` · Unity Baseline: `6000.3.22f1` · Native Protocol: `ABI14 / render-plan9 / element4 / 173 exports`
 
 URUI Core embeds a native HTML/CSS layout and rendering engine (`URUIBridge`) inside Unity while keeping business C# completely text-first: HTML defines structure, CSS drives layout/theming/keyframes, and managed C# (`Document`, `Surface`, `Element`, controls) manages logic without per-element `MonoBehaviour` overhead.
 

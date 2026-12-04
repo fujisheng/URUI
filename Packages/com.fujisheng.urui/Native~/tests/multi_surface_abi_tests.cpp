@@ -222,7 +222,7 @@ static void TestAbiV13NewExports()
 
 int main()
 {
-    assert(urui_bridge_abi_version() == 13);
+    assert(urui_bridge_abi_version() == 14);
     assert(urui_render_plan_version() == 9);
     assert(urui_element_api_version() == 4);
     assert(urui_sequence_api_version() == 2);

@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-独立着色器、转场、粒子与 `SurfaceEffect` 效果展示样例，对应 `com.fujisheng.urui.effect` `0.5.0-preview.1` 与 `com.fujisheng.urui` `0.8.0-preview.1`（原生协议 `ABI13 / render-plan9 / element4 / 纹理协议 v1`）。
+独立着色器、转场、粒子与 `SurfaceEffect` 效果展示样例，对应 `com.fujisheng.urui.effect` `0.5.0-preview.1` 与 `com.fujisheng.urui` `0.8.0-preview.1`（原生协议 `ABI14 / render-plan9 / element4 / 纹理协议 v1`）。
 
 > 如需体验结合 URP 3D 场景合成、Blind Box 多轨序列粒子与交互滑杆滑块的完整多模块示例，可直接用 Unity `6000.3.22f1` 打开仓库根目录的 [`SampleProject/`](../../../../SampleProject)。
 

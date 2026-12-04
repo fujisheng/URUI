@@ -246,6 +246,10 @@ namespace URUI
                     }
                 }
                 const size_t close = begin;
+                if (level != 0)
+                {
+                    Warn(diagnostics, url, tokens[open], "CSS_RULE", "Unclosed CSS rule block.");
+                }
                 const size_t blockEnd = close < end ? tokens[close].span.byteOffset : source.size();
                 if (rule.atRule == "media" || rule.atRule == "keyframes" || rule.atRule == "supports")
                 {

@@ -3,6 +3,7 @@
 #include "StyleSheetTypes.h"
 #include "CascadePriority.h"
 #include "Traits.h"
+#include <functional>
 
 namespace URUI
 {
@@ -26,6 +27,10 @@ namespace URUI
         /// Loads a style from a CSS definition.
         bool LoadStyleSheetContainer(Stream* stream, int begin_line_number = 1, ElementDocument* document = nullptr,
                                      Vector<Diagnostic>* diagnostics = nullptr);
+        bool LoadStyleSheetContainerWithSpecification(Stream* stream, int begin_line_number,
+                                                      SharedPtr<PropertySpecification>& specification,
+                                                      const std::function<PropertySpecification&()>& ensure_mutable,
+                                                      Vector<Diagnostic>* diagnostics = nullptr);
 
         /// Compiles a single style sheet by combining all contained style sheets whose media queries match the current state of the context.
         /// @param[in] context The current context used for evaluating media query parameters against.

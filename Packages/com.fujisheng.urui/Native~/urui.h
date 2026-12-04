@@ -202,6 +202,20 @@ extern "C"
                                                 int order, int visible, int modal);
     URUI_API int urui_document_add_stylesheet(URUISurfaceHandle surface, URUIDocumentHandle owner, const char* css,
                                               const char* source_url, int before_author);
+
+    typedef struct URUIExtraStyleSheet
+    {
+        const char* css;
+        const char* source_url;
+        int before_author;
+        int reserved;
+    } URUIExtraStyleSheet;
+
+    URUI_API int urui_document_reload_stylesheets(URUISurfaceHandle surface, URUIDocumentHandle owner,
+                                                  const char* html, const char* source_url,
+                                                  const URUICompileResource* resources, int resource_count,
+                                                  const URUIExtraStyleSheet* extras, int extra_count);
+
     URUI_API uint64_t urui_document_root(URUISurfaceHandle surface, URUIDocumentHandle owner);
     URUI_API uint64_t urui_document_body(URUISurfaceHandle surface, URUIDocumentHandle owner);
     URUI_API uint64_t urui_document_layout_version(URUISurfaceHandle surface, URUIDocumentHandle owner);

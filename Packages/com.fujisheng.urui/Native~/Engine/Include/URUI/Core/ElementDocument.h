@@ -143,8 +143,16 @@ namespace URUI
 
         /// Returns the document's style sheet container.
         const StyleSheetContainer* GetStyleSheetContainer() const;
+        const SharedPtr<StyleSheetContainer>& GetStyleSheetContainerStorage() const
+        {
+            return style_sheet_container;
+        }
         /// Sets the style sheet this document, and all of its children, uses.
         void SetStyleSheetContainer(SharedPtr<StyleSheetContainer> style_sheet);
+        void RefreshStyleProperties(float dp_ratio, Vector2f vp_dimensions)
+        {
+            UpdateProperties(dp_ratio, vp_dimensions);
+        }
 
         /// Brings the document to the front of the document stack.
         void PullToFront();
