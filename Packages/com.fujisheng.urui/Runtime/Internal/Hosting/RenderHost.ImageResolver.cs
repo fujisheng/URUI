@@ -248,6 +248,13 @@ namespace URUI.Internal.Hosting
             {
                 return false;
             }
+            // RenderGraph writes into the caller's command buffer immediately. Defer a frame
+            // before recording draws if earlier submissions still hold every fenced slot.
+            CollectPendingRetirements();
+            if (!submissionBudget.HasCapacity && !imageSubmissionFaulted)
+            {
+                return false;
+            }
             RequireRecordingReady();
             var savedBuffer = buffer;
             directSubmissionBuffer = commandBuffer;
@@ -273,8 +280,6 @@ namespace URUI.Internal.Hosting
                 {
                     recordingForContext = false;
                 }
-                ImagePinRetirement.Collect();
-                CollectImageSubmissions();
                 if (planResources?.HasRecordingGeometry == true || parameterPages?.Current != null || hasOwnedImages || HasLayerResources || (OwnerSurface && (OwnerSurface.HasPainters || OwnerSurface.HasEffects)))
                 {
                     if (imageSubmissionFaulted)

@@ -45,11 +45,18 @@ namespace URUI.Documents
             {
                 throw new NotSupportedException($"需要 URUI 命名动画协议 v{NativeMethods.ExpectedAnimationApiVersion}。");
             }
+            // wasm32 uses four-byte pointers, but the leading uint64_t handles give the C struct
+            // eight-byte alignment. The pointer at offset 80 is followed by four padding bytes.
+#if UNITY_WEBGL && !UNITY_EDITOR
+            const int expectedEventSize = 88;
+#else
             var expectedEventSize = IntPtr.Size == 8 ? 88 : 84;
-            if (NativeMethods.urui_element_api_version() != NativeMethods.ExpectedElementApiVersion ||
-                Marshal.SizeOf<ElementEventNative>() != expectedEventSize)
+#endif
+            var actualVersion = NativeMethods.urui_element_api_version();
+            var actualSize = Marshal.SizeOf<ElementEventNative>();
+            if (actualVersion != NativeMethods.ExpectedElementApiVersion || actualSize != expectedEventSize)
             {
-                throw new InvalidOperationException($"URUI 原生插件需要元素协议版本 {NativeMethods.ExpectedElementApiVersion} 和 {expectedEventSize} 字节事件包。");
+                throw new InvalidOperationException($"URUI 元素协议版本 {actualVersion}（预期 {NativeMethods.ExpectedElementApiVersion}），事件包 {actualSize} 字节（预期 {expectedEventSize}）。");
             }
 
             if (NativeMethods.urui_document_listen(SurfaceHandle, NativeHandle) != NativeStatus.Ok)

@@ -9,9 +9,10 @@ namespace URUI.Internal.Resources
             get;
             private set;
         }
+        internal bool HasCapacity => Count < 8;
         internal void Reserve()
         {
-            if (Count >= 8)
+            if (!HasCapacity)
             {
                 throw new InvalidOperationException("URUI GPU 提交积压，等待真实 fence 完成。");
             }
