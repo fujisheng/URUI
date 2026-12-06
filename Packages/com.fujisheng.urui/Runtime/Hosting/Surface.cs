@@ -617,7 +617,16 @@ namespace URUI.Hosting
             }
         }
 
-        void OnDisable() => DisableSurface(force: false, deferredDisable: false);
+        void OnDisable()
+        {
+            input?.OnSurfaceDisabled();
+            DisableSurface(force: false, deferredDisable: false);
+        }
+
+        void OnDestroy()
+        {
+            input?.Dispose();
+        }
 
         void DisableSurface(bool force, bool deferredDisable = false)
         {

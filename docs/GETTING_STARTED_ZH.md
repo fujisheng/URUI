@@ -65,7 +65,15 @@ public sealed class QuickGreeting : MonoBehaviour
 }
 ```
 
-## 4. 下一步阅读
+## 4. 输入系统配置（新 Input System、Legacy、手柄与移动端软键盘）
+
+URUI 在 Unity 全部三种 **Active Input Handling**（`Old`、`New`、`Both`）模式下均可零报错运行：
+
+- **开箱即用（`UnityInputBackend.Auto`）**：工程安装并启用 `com.unity.inputsystem` 时，`Surface.Input` 自动启用新输入适配器（在 `Both` 模式下优先走新输入且避免事件双发）；纯旧输入项目则自动跳过 `URUI.InputSystem` 编译并无缝使用 Legacy 后端。
+- **自定义 `InputActionAsset` 与手柄导航**：可通过 `surface.Input.InputSource = new URUI.InputSystem.InputActionSurfaceInputSource(actionMap)` 接入标准 UI ActionMap（支持 `Point` / `Click` / `ScrollWheel` / `Navigate` 二维空间焦点跳转 / `Submit` / `Cancel`，同时保留文本输入与 IME 支持）。
+- **移动端 `TouchScreenKeyboard`**：默认通过 `surface.Input.EnableVirtualKeyboard = true` 自动跟随聚焦的文本/数值/密码控件弹起、同步编辑、提交并处理取消回滚。
+
+## 5. 下一步阅读
 
 - 深入理解核心架构与 `ABI14`：`Surface` 与原生渲染计划 -> [架构说明](ARCHITECTURE_ZH.md)。
 - 在 URP RenderGraph 中正确叠加透明 UI -> [URP 渲染管线集成](RENDER_PIPELINE_URP_ZH.md)。

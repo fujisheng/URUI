@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — New Unity Input System, Spatial Navigation & TouchScreenKeyboard
+
+- Decoupled `SurfaceInput` polling behind `ISurfaceInputSource` and `UnityInputBackend` (`Auto`, `InputSystem`, `Legacy`, `Custom`) with `#if ENABLE_LEGACY_INPUT_MANAGER` isolation so `URUI.Runtime` maintains zero hard package dependencies and zero legacy `UnityEngine.Input` calls under Input System Only builds.
+- Added conditional assembly `URUI.InputSystem` providing:
+  - `InputSystemSurfaceInputSource`: zero-GC Mouse/Touchscreen/Pen/Keyboard polling with Touch -> Pen -> Mouse priority arbitration, same-frame tap handling, cross-platform `InputSettings.ScrollDeltaBehavior` wheel normalization, keyboard hot-swap, buffered text/UTF-16 surrogate input, and explicit OS IME (`SetIMEEnabled` / `SetIMECursorPosition`) lifecycle.
+  - `InputActionSurfaceInputSource`: `InputActionMap` / `InputActionAsset` integration with stick/D-pad repeat handling for `Navigate`, `Submit`, `Cancel`, and cooperative text editing.
+- Added zero-GC geometric spatial navigation (`SurfaceInput.Navigate`), `Submit()`, `Cancel()`, and `VirtualKeyboardController` for mobile `TouchScreenKeyboard` editing/submission/cancel restoration.
+- Migrated **Tideglass Beacon** shortcuts in `TideglassDemo` to URUI `KeyDownEvent` callbacks for full compatibility with Input System Only projects.
+
 ## 0.8.0-preview.1 — Native ABI14, rendering statistics and Tideglass Beacon
 
 - Upgraded native bridge to **ABI14 / render-plan9 / element4 / 173 production exports** across all 7 target platforms with unified memory safety fixes across native layout, GPU resource fences, `UnityUIClock`, and cached render layers.

@@ -8,10 +8,19 @@ namespace URUI.Controls
 {
     internal interface ITextInputControl
     {
-        bool IsReadOnly
-        {
-            get;
-        }
+        bool IsReadOnly { get; }
+        bool IsMultiline { get; }
+        bool IsPassword { get; }
+        bool IsNumeric { get; }
+        bool IsInteger { get; }
+        int MaxLength { get; }
+        string Placeholder { get; }
+        string InputTypeAttribute { get; }
+        string EditingText { get; }
+        void ApplyExternalEditingText(string text);
+        bool CommitEditingValue();
+        bool SubmitFromVirtualKeyboard();
+        void RestoreEditingText(string text);
     }
 
     /// <summary>
@@ -84,6 +93,95 @@ namespace URUI.Controls
         /// 单行控件按 Enter 提交，多行文本控件可覆写。
         /// </summary>
         protected virtual bool SubmitOnEnter => true;
+        /// <summary>是否允许多行输入。</summary>
+        protected virtual bool IsMultilineControl => false;
+        /// <summary>是否为数值输入控件。</summary>
+        protected virtual bool IsNumericControl => false;
+        /// <summary>是否为整数输入控件。</summary>
+        protected virtual bool IsIntegerControl => false;
+        /// <summary>将外部软键盘同步文本整理为当前控件允许的编辑文本。</summary>
+        protected virtual string SanitizeExternalText(string text)
+        {
+            var value = text ?? "";
+            if (value.IndexOf('\r') < 0 && value.IndexOf('\n') < 0)
+            {
+                return value;
+            }
+            return value.Replace("\r\n", "").Replace("\r", "").Replace("\n", "");
+        }
+
+        bool ITextInputControl.IsMultiline => IsMultilineControl;
+        bool ITextInputControl.IsPassword => string.Equals(GetAttribute("type"), "password", StringComparison.OrdinalIgnoreCase);
+        bool ITextInputControl.IsNumeric => IsNumericControl;
+        bool ITextInputControl.IsInteger => IsIntegerControl;
+        string ITextInputControl.InputTypeAttribute => GetAttribute("type") ?? "";
+        string ITextInputControl.EditingText => IsValid ? NativeMethods.ReadControl(SurfaceHandle, NativeHandle, Token) ?? "" : "";
+
+        void ITextInputControl.ApplyExternalEditingText(string text)
+        {
+            if (!IsValid || IsReadOnly)
+            {
+                return;
+            }
+
+            var clean = text ?? "";
+            if (clean.IndexOf('\0') >= 0)
+            {
+                clean = clean.Replace("\0", "");
+            }
+
+            var sanitized = SanitizeExternalText(clean);
+            if (!string.Equals(NativeMethods.ReadControl(SurfaceHandle, NativeHandle, Token), sanitized, StringComparison.Ordinal))
+            {
+                ReplaceEditingText(sanitized);
+            }
+
+            if (CommitOnInput && IsValid && !Document.HasPendingInvalidation)
+            {
+                CommitInput();
+            }
+        }
+
+        bool ITextInputControl.CommitEditingValue()
+        {
+            return IsValid && CommitValue();
+        }
+
+        bool ITextInputControl.SubmitFromVirtualKeyboard()
+        {
+            if (!IsValid || IsReadOnly)
+            {
+                return false;
+            }
+
+            var valid = CommitValue();
+            if (valid && IsValid && !Document.HasPendingInvalidation)
+            {
+                InvokeSubmitted();
+            }
+
+            return valid;
+        }
+
+        void ITextInputControl.RestoreEditingText(string text)
+        {
+            if (!IsValid)
+            {
+                return;
+            }
+
+            var clean = text ?? "";
+            if (clean.IndexOf('\0') >= 0)
+            {
+                clean = clean.Replace("\0", "");
+            }
+
+            ReplaceEditingText(SanitizeExternalText(clean));
+            if (IsValid && !Document.HasPendingInvalidation)
+            {
+                CommitValue();
+            }
+        }
         /// <summary>
         /// 有效编辑通过 Enter 提交时触发；失焦不重复触发。
         /// </summary>
@@ -291,29 +389,39 @@ namespace URUI.Controls
                 }
 
                 submitPressed = true;
-                if (CommitValue() && IsValid && !Document.HasPendingInvalidation && submitted != null)
+                if (CommitValue() && IsValid && !Document.HasPendingInvalidation)
                 {
-                    foreach (Action<T> callback in submitted.GetInvocationList())
-                    {
-                        if (!IsValid || Document.HasPendingInvalidation)
-                        {
-                            break;
-                        }
-
-                        try
-                        {
-                            callback(Value);
-                        }
-                        catch (Exception error)
-                        {
-                            Debug.LogException(error);
-                        }
-                    }
+                    InvokeSubmitted();
                 }
 
                 return;
             }
             base.OnEvent(evt);
+        }
+
+        void InvokeSubmitted()
+        {
+            if (submitted == null)
+            {
+                return;
+            }
+
+            foreach (Action<T> callback in submitted.GetInvocationList())
+            {
+                if (!IsValid || Document.HasPendingInvalidation)
+                {
+                    break;
+                }
+
+                try
+                {
+                    callback(Value);
+                }
+                catch (Exception error)
+                {
+                    Debug.LogException(error);
+                }
+            }
         }
         static bool IsEditingKey(KeyDownEvent key) => key.KeyCode == KeyCode.Backspace || key.KeyCode == KeyCode.Delete
             || key.KeyCode == KeyCode.Return || key.KeyCode == KeyCode.KeypadEnter

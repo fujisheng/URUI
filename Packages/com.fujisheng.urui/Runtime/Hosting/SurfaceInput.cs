@@ -1,53 +1,162 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
-using URUI.Elements;
 using URUI.Controls;
+using URUI.Documents;
+using URUI.Elements;
 using URUI.Events;
 using URUI.Internal.Interop;
-using UnityInput = UnityEngine.Input;
-using URUI.Documents;
 
 namespace URUI.Hosting
 {
     /// <summary>
-    /// 主线程同步输入适配器。默认轮询旧 Input Manager，可由外部输入系统替代。
+    /// 主线程同步输入适配器。自动适配 Unity 新 Input System、Legacy Input 与自定义输入源，并协调焦点导航与软键盘。
     /// </summary>
-    public sealed class SurfaceInput
+    public sealed class SurfaceInput : IDisposable
     {
+        readonly struct FocusCandidate
+        {
+            public readonly Element Element;
+            public readonly long Order;
+            public readonly int Position;
+
+            public FocusCandidate(Element element, long order, int position)
+            {
+                Element = element;
+                Order = order;
+                Position = position;
+            }
+        }
+
+        static Func<ISurfaceInputSource> inputSystemFactory;
+        static readonly Comparison<FocusCandidate> focusCandidateComparison = CompareFocusCandidate;
+
         readonly Surface surface;
         readonly List<(int Pointer, int Button, Document Owner)> pointerPresses = new();
+        readonly List<Element> queriedElements = new(64);
+        readonly List<FocusCandidate> focusCandidates = new(32);
+        readonly KeyDownEvent reusableKeyDownEvent = new();
+        readonly VirtualKeyboardController virtualKeyboard = new();
+        readonly StringBuilder stripScratch = new(32);
+
         Document document => surface.FocusedDocument ?? surface.TopDocument;
-        readonly Dictionary<KeyCode, float> repeating = new Dictionary<KeyCode, float>();
-        readonly HashSet<KeyCode> activeHeldKeys = new HashSet<KeyCode>();
-        readonly List<KeyCode> heldKeyScratch = new List<KeyCode>();
-        static readonly KeyCode[] keys = PhysicalKeys();
         string composition = "";
         bool hadFocus = true;
+        bool useUnityInput = true;
+        UnityInputBackend inputBackend = UnityInputBackend.Auto;
+        ISurfaceInputSource customInputSource;
+        ISurfaceInputSource ownedInputSystemSource;
+        LegacyUnityInputSource legacySource;
+        ISurfaceInputSource activeSource;
         Element clipboardFocus;
         ulong clipboardVersion;
-        bool hasLastMouseState;
-        Vector2 lastMousePosition;
-        int lastMouseButtons;
-        InputModifiers lastMouseModifiers;
-        ulong lastPollLayoutVersion;
+        ulong[] queryTokenScratch;
+        bool enableVirtualKeyboard = true;
+        bool disposed;
 
         // Shared chrome must also observe presses on empty Surface space or another document.
         internal event Action<Vector2> PointerPressed;
+        internal bool IgnoreApplicationFocusForTests;
 
         internal SurfaceInput(Surface surface)
         {
             this.surface = surface;
         }
 
+        internal static void RegisterInputSystemFactory(Func<ISurfaceInputSource> factory)
+        {
+            inputSystemFactory = factory;
+        }
+
         /// <summary>
-        /// 是否使用 Unity 旧输入后端。关闭后仍可显式发送输入。
+        /// 是否启用内置轮询输入。关闭后仍可显式调用 SendPointer / SendKey 等方法注入输入。
         /// </summary>
         public bool UseUnityInput
         {
-            get;
-            set;
-        } = true;
+            get => useUnityInput;
+            set
+            {
+                if (useUnityInput == value)
+                {
+                    return;
+                }
+
+                useUnityInput = value;
+                if (!value)
+                {
+                    ResetActiveSource();
+                    virtualKeyboard.OnReset();
+                }
+            }
+        }
+
+        /// <summary>
+        /// 选择 Unity 轮询所使用的输入后端；Both 模式下 Auto 优先使用新 Input System。
+        /// </summary>
+        public UnityInputBackend InputBackend
+        {
+            get => inputBackend;
+            set
+            {
+                if (value < UnityInputBackend.Auto || value > UnityInputBackend.Custom)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value));
+                }
+
+                if (inputBackend == value)
+                {
+                    return;
+                }
+
+                inputBackend = value;
+                ResetActiveSource();
+            }
+        }
+
+        /// <summary>
+        /// 注入自定义外部输入源；非 null 且后端为 Auto 或 Custom 时优先运行，所有权归调用方。
+        /// </summary>
+        public ISurfaceInputSource InputSource
+        {
+            get => customInputSource;
+            set
+            {
+                if (ReferenceEquals(customInputSource, value))
+                {
+                    return;
+                }
+
+                ResetActiveSource();
+                customInputSource = value;
+            }
+        }
+
+        /// <summary>
+        /// 是否在支持平台聚焦文本输入控件时自动弹出与同步 TouchScreenKeyboard。
+        /// </summary>
+        public bool EnableVirtualKeyboard
+        {
+            get => enableVirtualKeyboard;
+            set
+            {
+                if (enableVirtualKeyboard == value)
+                {
+                    return;
+                }
+
+                enableVirtualKeyboard = value;
+                if (!value)
+                {
+                    virtualKeyboard.OnReset();
+                }
+            }
+        }
+
+        /// <summary>
+        /// 当前通过注册工厂可创建的 Input System 适配器是否就绪。
+        /// </summary>
+        public static bool IsInputSystemAvailable => inputSystemFactory != null;
 
         /// <summary>
         /// 使用 Unity 屏幕坐标判断场景输入是否应让给此 Surface。
@@ -140,6 +249,7 @@ namespace URUI.Hosting
             if (phase == PointerPhase.Down)
             {
                 PointerPressed?.Invoke(position);
+                virtualKeyboard.NotifyPointerDown(this, position);
             }
         }
 
@@ -193,60 +303,331 @@ namespace URUI.Hosting
             RequireReady();
             if (key == KeyCode.Tab && pressed)
             {
-                if (!document)
+                var activeDocument = document;
+                if (!activeDocument)
                 {
                     return;
                 }
-                var root = document.DocumentElement;
-                var evt = new KeyDownEvent
-                {
-                    KeyCode = key,
-                    Modifiers = modifiers
-                };
-                document.DispatchEvent(document.FocusedElement ?? root, evt);
-                surface.FinishNativeCall();
-                if (root.IsValid && !evt.IsDefaultPrevented)
-                {
-                    MoveFocus((modifiers & InputModifiers.Shift) != 0);
-                }
 
-                surface.FinishNativeCall();
+                var root = activeDocument.DocumentElement;
+                var evt = AcquireNavKeyDownEvent(key, modifiers);
+                try
+                {
+                    activeDocument.DispatchEvent(activeDocument.FocusedElement ?? root, evt);
+                    surface.FinishNativeCall();
+                    if (root.IsValid && !evt.IsDefaultPrevented)
+                    {
+                        MoveFocus((modifiers & InputModifiers.Shift) != 0);
+                    }
+
+                    surface.FinishNativeCall();
+                }
+                finally
+                {
+                    ReleaseNavKeyDownEvent(evt);
+                }
                 return;
             }
             Complete(NativeMethods.urui_key_event(surface.SurfaceHandle, (int)key, pressed ? 1 : 0, (int)modifiers));
         }
 
-        void MoveFocus(bool reverse)
+        /// <summary>
+        /// 按方向、Tab 序执行零 GC 焦点导航；方向键会先询问当前聚焦控件，仅未被消费时切换焦点。
+        /// </summary>
+        public bool Navigate(NavigationDirection direction)
         {
-            var candidates = new List<(Element element, long order, int position)>();
-            int position = 0;
-            foreach (var element in document.Query())
+            RequireReady();
+            var activeDocument = document;
+            if (!activeDocument || !activeDocument.IsLoaded)
             {
-                bool eligible = element.Focusable && element.TabIndex >= 0 && element.EnabledInHierarchy && element.HasLayout && element.IsVisibleInHierarchy;
-                if (eligible)
+                return false;
+            }
+
+            if (direction == NavigationDirection.Next || direction == NavigationDirection.Previous)
+            {
+                return MoveFocus(direction == NavigationDirection.Previous);
+            }
+
+            var root = activeDocument.DocumentElement;
+            var focused = activeDocument.FocusedElement;
+            if (focused != null && focused.IsValid && !ReferenceEquals(focused, root))
+            {
+                var evt = AcquireNavKeyDownEvent(DirectionToKeyCode(direction), InputModifiers.None);
+                bool consumed;
+                try
                 {
-                    candidates.Add((element, element.TabIndex == 0 ? long.MaxValue : element.TabIndex, position));
+                    activeDocument.DispatchEvent(focused, evt);
+                    surface.FinishNativeCall();
+                    consumed = evt.IsDefaultPrevented;
+                }
+                finally
+                {
+                    ReleaseNavKeyDownEvent(evt);
                 }
 
-                position++;
+                if (consumed)
+                {
+                    return true;
+                }
+
+                if (!activeDocument || !activeDocument.IsLoaded)
+                {
+                    return false;
+                }
             }
-            candidates.Sort((a, b) => a.order != b.order ? a.order.CompareTo(b.order) : a.position.CompareTo(b.position));
-            if (candidates.Count == 0)
+
+            return MoveFocusSpatial(activeDocument, direction);
+        }
+
+        /// <summary>
+        /// 触发当前焦点控件的提交激活；无聚焦控件时自动聚焦首个可交互控件。
+        /// </summary>
+        public void Submit()
+        {
+            RequireReady();
+            var activeDocument = document;
+            if (!activeDocument || !activeDocument.IsLoaded)
             {
                 return;
             }
 
-            var focused = document.FocusedElement;
-            int current = candidates.FindIndex(item => ReferenceEquals(item.element, focused));
-            for (int step = 1; step <= candidates.Count; step++)
+            var focused = activeDocument.FocusedElement;
+            if (focused == null || !focused.IsValid || ReferenceEquals(focused, activeDocument.DocumentElement))
             {
-                int index = reverse ? (current < 0 ? candidates.Count : current) - step : current + step;
-                index = (index % candidates.Count + candidates.Count) % candidates.Count;
-                var element = candidates[index].element;
+                MoveFocus(reverse: false);
+                return;
+            }
+
+            SendUnityKey(KeyCode.Return, true, InputModifiers.None);
+            if (surface.HasLoadedDocuments)
+            {
+                SendUnityKey(KeyCode.Return, false, InputModifiers.None);
+            }
+        }
+
+        /// <summary>
+        /// 触发取消操作；若处于输入法组合中则优先取消组合串，否则发送 Escape 键。
+        /// </summary>
+        public void Cancel()
+        {
+            RequireReady();
+            if (composition.Length > 0 && document?.FocusedElement is ITextInputControl)
+            {
+                composition = "";
+                CancelComposition();
+                return;
+            }
+
+            SendUnityKey(KeyCode.Escape, true, InputModifiers.None);
+            if (surface.HasLoadedDocuments)
+            {
+                SendUnityKey(KeyCode.Escape, false, InputModifiers.None);
+            }
+        }
+
+        bool MoveFocus(bool reverse)
+        {
+            var activeDocument = document;
+            if (!activeDocument || !activeDocument.IsLoaded)
+            {
+                return false;
+            }
+
+            activeDocument.DocumentElement.QueryTreeInto(queriedElements, ref queryTokenScratch);
+            focusCandidates.Clear();
+            for (var position = 0; position < queriedElements.Count; position++)
+            {
+                var element = queriedElements[position];
+                if (IsFocusableEligible(element))
+                {
+                    focusCandidates.Add(new FocusCandidate(
+                        element,
+                        element.TabIndex == 0 ? long.MaxValue : element.TabIndex,
+                        position));
+                }
+            }
+            queriedElements.Clear();
+
+            if (focusCandidates.Count == 0)
+            {
+                return false;
+            }
+
+            focusCandidates.Sort(focusCandidateComparison);
+            var focused = activeDocument.FocusedElement;
+            var current = -1;
+            if (focused != null)
+            {
+                for (var i = 0; i < focusCandidates.Count; i++)
+                {
+                    if (ReferenceEquals(focusCandidates[i].Element, focused))
+                    {
+                        current = i;
+                        break;
+                    }
+                }
+            }
+
+            for (var step = 1; step <= focusCandidates.Count; step++)
+            {
+                var index = reverse ? (current < 0 ? focusCandidates.Count : current) - step : current + step;
+                index = (index % focusCandidates.Count + focusCandidates.Count) % focusCandidates.Count;
+                var element = focusCandidates[index].Element;
                 if (element.IsValid && element.Focus())
                 {
-                    return;
+                    focusCandidates.Clear();
+                    return true;
                 }
+            }
+
+            focusCandidates.Clear();
+            return false;
+        }
+
+        bool MoveFocusSpatial(Document activeDocument, NavigationDirection direction)
+        {
+            var root = activeDocument.DocumentElement;
+            var focused = activeDocument.FocusedElement;
+            if (focused == null || !focused.IsValid || ReferenceEquals(focused, root) || !focused.HasLayout)
+            {
+                return MoveFocus(reverse: false);
+            }
+
+            DirectionVector(direction, out var dirX, out var dirY);
+            var originRect = focused.WorldBound;
+            var origin = originRect.center;
+
+            root.QueryTreeInto(queriedElements, ref queryTokenScratch);
+            Element bestCandidate = null;
+            var bestScore = float.PositiveInfinity;
+
+            for (var i = 0; i < queriedElements.Count; i++)
+            {
+                var candidate = queriedElements[i];
+                if (ReferenceEquals(candidate, focused) || !IsFocusableEligible(candidate))
+                {
+                    continue;
+                }
+
+                var candRect = candidate.WorldBound;
+                var dx = candRect.center.x - origin.x;
+                var dy = candRect.center.y - origin.y;
+                var mainDist = dx * dirX + dy * dirY;
+                if (mainDist <= 0.5f)
+                {
+                    continue;
+                }
+
+                var crossCenter = Math.Abs(dx * (-dirY) + dy * dirX);
+                float perpEdge;
+                if (dirX != 0f)
+                {
+                    if (candRect.yMax >= originRect.yMin && originRect.yMax >= candRect.yMin)
+                    {
+                        perpEdge = 0f;
+                    }
+                    else
+                    {
+                        perpEdge = Math.Min(
+                            Math.Abs(candRect.yMin - originRect.yMax),
+                            Math.Abs(originRect.yMin - candRect.yMax));
+                    }
+                }
+                else
+                {
+                    if (candRect.xMax >= originRect.xMin && originRect.xMax >= candRect.xMin)
+                    {
+                        perpEdge = 0f;
+                    }
+                    else
+                    {
+                        perpEdge = Math.Min(
+                            Math.Abs(candRect.xMin - originRect.xMax),
+                            Math.Abs(originRect.xMin - candRect.xMax));
+                    }
+                }
+
+                var score = mainDist + perpEdge * 4f + crossCenter * 0.01f;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestCandidate = candidate;
+                }
+            }
+
+            queriedElements.Clear();
+            return bestCandidate != null && bestCandidate.IsValid && bestCandidate.Focus();
+        }
+
+        static bool IsFocusableEligible(Element element)
+        {
+            if (element == null || !element.Focusable || element.TabIndex < 0)
+            {
+                return false;
+            }
+
+            var state = element.StateFlags;
+            return (state & ElementState.Valid) != 0
+                && (state & ElementState.VisibleInHierarchy) != 0
+                && (state & ElementState.DisabledInHierarchy) == 0
+                && element.HasLayout;
+        }
+
+        static int CompareFocusCandidate(FocusCandidate a, FocusCandidate b)
+        {
+            return a.Order != b.Order ? a.Order.CompareTo(b.Order) : a.Position.CompareTo(b.Position);
+        }
+
+        static KeyCode DirectionToKeyCode(NavigationDirection direction)
+        {
+            return direction switch
+            {
+                NavigationDirection.Left => KeyCode.LeftArrow,
+                NavigationDirection.Right => KeyCode.RightArrow,
+                NavigationDirection.Up => KeyCode.UpArrow,
+                NavigationDirection.Down => KeyCode.DownArrow,
+                _ => KeyCode.None
+            };
+        }
+
+        static void DirectionVector(NavigationDirection direction, out float x, out float y)
+        {
+            // URUI 文档坐标以左上角为原点，X 向右递增，Y 向下递增。
+            switch (direction)
+            {
+                case NavigationDirection.Left:
+                    x = -1f;
+                    y = 0f;
+                    break;
+                case NavigationDirection.Right:
+                    x = 1f;
+                    y = 0f;
+                    break;
+                case NavigationDirection.Up:
+                    x = 0f;
+                    y = -1f;
+                    break;
+                default:
+                    x = 0f;
+                    y = 1f;
+                    break;
+            }
+        }
+
+        KeyDownEvent AcquireNavKeyDownEvent(KeyCode key, InputModifiers modifiers)
+        {
+            var evt = reusableKeyDownEvent.Dispatching ? new KeyDownEvent() : reusableKeyDownEvent;
+            evt.ResetForDispatch();
+            evt.KeyCode = key;
+            evt.Modifiers = modifiers;
+            return evt;
+        }
+
+        void ReleaseNavKeyDownEvent(KeyDownEvent evt)
+        {
+            if (ReferenceEquals(evt, reusableKeyDownEvent) && !evt.Dispatching)
+            {
+                evt.ResetForDispatch();
             }
         }
 
@@ -278,6 +659,7 @@ namespace URUI.Hosting
             }
 
             Complete(NativeMethods.urui_text_composition(surface.SurfaceHandle, text, 0));
+            composition = text;
         }
 
         /// <summary>
@@ -293,6 +675,7 @@ namespace URUI.Hosting
             }
 
             Complete(NativeMethods.urui_text_composition(surface.SurfaceHandle, text, 1));
+            composition = "";
         }
 
         /// <summary>
@@ -302,6 +685,7 @@ namespace URUI.Hosting
         {
             RequireReady(true);
             Complete(NativeMethods.urui_text_composition(surface.SurfaceHandle, "", 2));
+            composition = "";
         }
 
         /// <summary>
@@ -316,10 +700,9 @@ namespace URUI.Hosting
             }
 
             composition = "";
-            repeating.Clear();
-            activeHeldKeys.Clear();
             pointerPresses.Clear();
-            hasLastMouseState = false;
+            activeSource?.OnReset();
+            virtualKeyboard.OnReset();
             Complete(NativeMethods.urui_input_reset(surface.SurfaceHandle));
         }
 
@@ -353,10 +736,55 @@ namespace URUI.Hosting
             clipboardFocus = null;
             clipboardVersion = 0;
             composition = "";
-            repeating.Clear();
-            activeHeldKeys.Clear();
-            hasLastMouseState = false;
+            activeSource?.OnReset();
+            virtualKeyboard.OnReset();
         }
+
+        internal void OnSurfaceDisabled()
+        {
+            clipboardFocus = null;
+            clipboardVersion = 0;
+            composition = "";
+            pointerPresses.Clear();
+            ResetActiveSource();
+            virtualKeyboard.OnReset();
+        }
+
+        /// <summary>
+        /// 释放托管输入适配器内部资源。
+        /// </summary>
+        public void Dispose()
+        {
+            if (disposed)
+            {
+                return;
+            }
+
+            disposed = true;
+            OnSurfaceDisabled();
+            ownedInputSystemSource?.Dispose();
+            ownedInputSystemSource = null;
+            legacySource?.Dispose();
+            legacySource = null;
+            virtualKeyboard.Dispose();
+        }
+
+        internal void SetVirtualKeyboardHostForTests(IVirtualKeyboardHost testHost)
+        {
+            virtualKeyboard.SetHostForTests(testHost);
+        }
+
+        internal bool HasVirtualKeyboardSession => virtualKeyboard.HasActiveSession;
+        internal bool HasLoadedDocuments => surface.HasLoadedDocuments;
+        internal int SurfaceWidth => surface.Width;
+        internal int SurfaceHeight => surface.Height;
+        internal ulong LayoutVersion => NativeMethods.urui_surface_layout_version(surface.SurfaceHandle);
+        internal Element FocusedElement => document?.FocusedElement;
+        internal bool IsTextInputFocused => FocusedElement is ITextInputControl;
+        internal bool IsEditableTextInputFocused => FocusedElement is ITextInputControl control && !control.IsReadOnly && FocusedElement.EnabledInHierarchy;
+        internal bool HasClipboardFocus => clipboardFocus != null;
+        internal bool HasActiveComposition => composition.Length > 0;
+        internal string CurrentComposition => composition;
 
         ulong UnityClipboardVersion()
         {
@@ -434,14 +862,84 @@ namespace URUI.Hosting
             Complete(NativeMethods.urui_pointer_poll(surface.SurfaceHandle, pointer, touch ? 1 : 0, position.x, position.y, buttons, (int)modifiers));
         }
 
+        internal void UpdateCompositionState(string nextComposition, string committed)
+        {
+            nextComposition ??= "";
+            committed ??= "";
+            if (committed.Length > 0 &&
+                (committed.IndexOf('\b') >= 0 || committed.IndexOf('\r') >= 0 ||
+                 committed.IndexOf('\n') >= 0 || committed.IndexOf('\0') >= 0))
+            {
+                committed = StripControlChars(committed);
+            }
+
+            if (composition.Length > 0)
+            {
+                if (committed.Length > 0)
+                {
+                    CommitComposition(committed);
+                    committed = "";
+                    if (nextComposition.Length > 0 && surface.HasLoadedDocuments)
+                    {
+                        SendComposition(nextComposition);
+                    }
+                }
+                else if (nextComposition.Length == 0)
+                {
+                    CancelComposition();
+                }
+                else if (nextComposition != composition)
+                {
+                    SendComposition(nextComposition);
+                }
+            }
+            else if (nextComposition.Length > 0)
+            {
+                if (committed.Length > 0)
+                {
+                    SendText(committed);
+                    committed = "";
+                }
+
+                if (surface.HasLoadedDocuments)
+                {
+                    SendComposition(nextComposition);
+                }
+            }
+            else if (committed.Length > 0)
+            {
+                SendText(committed);
+            }
+
+            if (!surface.HasLoadedDocuments)
+            {
+                composition = "";
+            }
+        }
+
+        string StripControlChars(string value)
+        {
+            stripScratch.Clear();
+            for (var i = 0; i < value.Length; i++)
+            {
+                var c = value[i];
+                if (c != '\b' && c != '\r' && c != '\n' && c != '\0')
+                {
+                    stripScratch.Append(c);
+                }
+            }
+
+            return stripScratch.Length == 0 ? "" : stripScratch.ToString();
+        }
+
         internal void PollUnity()
         {
-            if (!UseUnityInput)
+            if (disposed || !useUnityInput)
             {
                 return;
             }
 
-            bool focused = Application.isFocused;
+            var focused = IgnoreApplicationFocusForTests || Application.isFocused;
             if (hadFocus && !focused && surface.HasLoadedDocuments)
             {
                 Reset();
@@ -453,256 +951,76 @@ namespace URUI.Hosting
                 return;
             }
 
-            var modifiers = CurrentModifiers();
-            if (UnityInput.touchCount > 0)
+            var source = ResolveActiveSource();
+            if (source != null)
             {
-                hasLastMouseState = false;
-                for (int i = 0; i < UnityInput.touchCount; i++)
-                {
-                    var touch = UnityInput.GetTouch(i);
-                    var phase = touch.phase == TouchPhase.Began ? PointerPhase.Down
-                        : touch.phase == TouchPhase.Ended ? PointerPhase.Up
-                        : touch.phase == TouchPhase.Canceled ? PointerPhase.Cancel : PointerPhase.Move;
-                    if (phase == PointerPhase.Move)
-                    {
-                        PollUnityPointer(Position(touch.position), checked(touch.fingerId + 1), true, 0, modifiers);
-                    }
-                    else
-                    {
-                        SendPointer(phase, Position(touch.position), checked(touch.fingerId + 1), true, modifiers: modifiers);
-                    }
-                    if (!surface.HasLoadedDocuments)
-                    {
-                        return;
-                    }
-                }
-            }
-            else if (Screen.width > 0 && Screen.height > 0)
-            {
-                var point = Position(UnityInput.mousePosition);
-                int buttons = 0;
-                for (int b = 0; b < 3; b++)
-                {
-                    if (UnityInput.GetMouseButton(b))
-                    {
-                        buttons |= 1 << b;
-                    }
-                }
-
-                var layoutVersion = NativeMethods.urui_surface_layout_version(surface.SurfaceHandle);
-                if (!hasLastMouseState || point != lastMousePosition || buttons != lastMouseButtons ||
-                    modifiers != lastMouseModifiers || layoutVersion != lastPollLayoutVersion)
-                {
-                    PollUnityPointer(point, 0, false, buttons, modifiers);
-                    if (!surface.HasLoadedDocuments)
-                    {
-                        return;
-                    }
-                    lastMousePosition = point;
-                    lastMouseButtons = buttons;
-                    lastMouseModifiers = modifiers;
-                    lastPollLayoutVersion = layoutVersion;
-                    hasLastMouseState = true;
-                }
-
-                for (int b = 0; b < 3; b++)
-                {
-                    if (UnityInput.GetMouseButtonDown(b))
-                    {
-                        SendPointer(PointerPhase.Down, point, button: b, pressedButtons: buttons, modifiers: modifiers);
-                        if (!surface.HasLoadedDocuments)
-                        {
-                            return;
-                        }
-                    }
-
-                    if (UnityInput.GetMouseButtonUp(b))
-                    {
-                        SendPointer(PointerPhase.Up, point, button: b, pressedButtons: buttons, modifiers: modifiers);
-                        if (!surface.HasLoadedDocuments)
-                        {
-                            return;
-                        }
-                    }
-                }
-                if (UnityInput.mouseScrollDelta.sqrMagnitude > 0)
-                {
-                    SendPointer(PointerPhase.Wheel, point, delta: -UnityInput.mouseScrollDelta, modifiers: modifiers);
-                }
-            }
-            if (!surface.HasLoadedDocuments)
-            {
-                return;
+                source.Poll(this);
             }
 
-            var activeDoc = document;
-            var focusedElement = activeDoc?.FocusedElement;
-            var isTextInput = focusedElement is ITextInputControl;
-            if (isTextInput || clipboardFocus != null)
+            if (surface.HasLoadedDocuments)
             {
-                SyncUnityClipboardFocus();
-            }
-
-            var hasKeyActivity = UnityInput.anyKey || UnityInput.anyKeyDown;
-            if (hasKeyActivity)
-            {
-                var now = Time.unscaledTime;
-                foreach (var key in keys)
-                {
-                    if (UnityInput.GetKeyDown(key))
-                    {
-                        activeHeldKeys.Add(key);
-                        SendUnityKey(key, true, modifiers);
-                        if (!surface.HasLoadedDocuments)
-                        {
-                            return;
-                        }
-                        repeating[key] = now + .4f;
-                    }
-                    else if (UnityInput.GetKeyUp(key))
-                    {
-                        activeHeldKeys.Remove(key);
-                        SendUnityKey(key, false, modifiers);
-                        repeating.Remove(key);
-                    }
-                    else if (repeating.TryGetValue(key, out var next) && UnityInput.GetKey(key) && now >= next)
-                    {
-                        SendUnityKey(key, true, modifiers);
-                        if (!surface.HasLoadedDocuments)
-                        {
-                            return;
-                        }
-                        repeating[key] = now + .05f;
-                    }
-                    if (!surface.HasLoadedDocuments)
-                    {
-                        return;
-                    }
-                }
-            }
-            else if (activeHeldKeys.Count > 0)
-            {
-                heldKeyScratch.Clear();
-                foreach (var key in activeHeldKeys)
-                {
-                    heldKeyScratch.Add(key);
-                }
-                for (var i = 0; i < heldKeyScratch.Count; i++)
-                {
-                    var key = heldKeyScratch[i];
-                    if (UnityInput.GetKeyUp(key) || !UnityInput.GetKey(key))
-                    {
-                        activeHeldKeys.Remove(key);
-                        repeating.Remove(key);
-                        SendUnityKey(key, false, modifiers);
-                        if (!surface.HasLoadedDocuments)
-                        {
-                            return;
-                        }
-                    }
-                }
-            }
-
-            if (isTextInput || clipboardFocus != null)
-            {
-                FlushUnityClipboard();
-            }
-
-            if (hasKeyActivity || isTextInput || composition.Length > 0)
-            {
-                string nextComposition = UnityInput.compositionString ?? "";
-                string committed = UnityInput.inputString ?? "";
-                if (committed.Length > 0)
-                {
-                    committed = committed.Replace("\b", "").Replace("\r", "").Replace("\n", "");
-                }
-                if (composition.Length > 0 && nextComposition.Length == 0)
-                {
-                    if (committed.Length > 0)
-                    {
-                        CommitComposition(committed);
-                        committed = "";
-                    }
-                    else
-                    {
-                        CancelComposition();
-                    }
-                }
-                else if (nextComposition.Length > 0 && nextComposition != composition)
-                {
-                    SendComposition(nextComposition);
-                }
-
-                if (!surface.HasLoadedDocuments)
-                {
-                    return;
-                }
-
-                composition = nextComposition;
-                if (committed.Length > 0 && nextComposition.Length == 0)
-                {
-                    SendText(committed);
-                }
-            }
-
-            var field = hasKeyActivity || isTextInput ? document?.FocusedElement : focusedElement;
-            if (field != null && field.HasLayout && surface.Width > 0 && surface.Height > 0)
-            {
-                var bounds = field.WorldBound;
-                float scaleX = (float)Screen.width / surface.Width;
-                float scaleY = (float)Screen.height / surface.Height;
-                UnityInput.compositionCursorPos = new Vector2(bounds.x * scaleX, Screen.height - bounds.yMax * scaleY);
+                virtualKeyboard.Poll(this);
             }
         }
 
-        static KeyCode[] PhysicalKeys()
+        ISurfaceInputSource ResolveActiveSource()
         {
-            var result = new List<KeyCode>();
-            var seen = new HashSet<int>();
-            foreach (KeyCode key in Enum.GetValues(typeof(KeyCode)))
+            ISurfaceInputSource target = inputBackend switch
             {
-                if ((int)key > 0 && (int)key < 324 && seen.Add((int)key))
-                {
-                    result.Add(key);
-                }
+                UnityInputBackend.Auto => customInputSource ?? GetOrCreateInputSystemSource() ?? GetOrCreateLegacySource(),
+                UnityInputBackend.InputSystem => GetOrCreateInputSystemSource(),
+                UnityInputBackend.Legacy => GetOrCreateLegacySource(),
+                UnityInputBackend.Custom => customInputSource,
+                _ => null
+            };
+
+            if (!ReferenceEquals(activeSource, target))
+            {
+                ResetActiveSource();
+                activeSource = target;
             }
 
-            return result.ToArray();
+            return activeSource;
         }
 
-        Vector2 Position(Vector2 point)
+        void ResetActiveSource()
+        {
+            if (activeSource != null)
+            {
+                activeSource.OnReset();
+                activeSource = null;
+            }
+        }
+
+        ISurfaceInputSource GetOrCreateInputSystemSource()
+        {
+            if (ownedInputSystemSource != null)
+            {
+                return ownedInputSystemSource;
+            }
+
+            var factory = inputSystemFactory;
+            if (factory == null)
+            {
+                return null;
+            }
+
+            ownedInputSystemSource = factory();
+            return ownedInputSystemSource;
+        }
+
+        LegacyUnityInputSource GetOrCreateLegacySource()
+        {
+            return legacySource ??= new LegacyUnityInputSource();
+        }
+
+        internal Vector2 Position(Vector2 point)
         {
             if (Screen.width <= 0 || Screen.height <= 0)
             {
                 return Vector2.zero;
             }
             return new Vector2(point.x * surface.Width / Screen.width, surface.Height - 1 - point.y * surface.Height / Screen.height);
-        }
-
-        static InputModifiers CurrentModifiers()
-        {
-            InputModifiers value = 0;
-            if (UnityInput.GetKey(KeyCode.LeftShift) || UnityInput.GetKey(KeyCode.RightShift))
-            {
-                value |= InputModifiers.Shift;
-            }
-
-            if (UnityInput.GetKey(KeyCode.LeftControl) || UnityInput.GetKey(KeyCode.RightControl))
-            {
-                value |= InputModifiers.Control;
-            }
-
-            if (UnityInput.GetKey(KeyCode.LeftAlt) || UnityInput.GetKey(KeyCode.RightAlt))
-            {
-                value |= InputModifiers.Alt;
-            }
-
-            if (UnityInput.GetKey(KeyCode.LeftCommand) || UnityInput.GetKey(KeyCode.RightCommand))
-            {
-                value |= InputModifiers.Command;
-            }
-
-            return value;
         }
 
         internal static KeyCode FromNativeKey(int key) => (KeyCode)key;

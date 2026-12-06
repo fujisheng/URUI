@@ -17,6 +17,8 @@ namespace URUI.Controls
         /// 文档工厂构造入口。
         /// </summary>
         protected NumericField(ElementContext context) : base(context) { }
+        /// <inheritdoc />
+        protected override bool IsNumericControl => true;
         /// <summary>
         /// 转换为精确覆盖 int 与 float 范围的步进值。
         /// </summary>

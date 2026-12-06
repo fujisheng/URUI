@@ -41,6 +41,7 @@ URUI 将 **作者文本表示（HTML/CSS）**、**原生排版与渲染计划编
 ### 1. 共享 `Surface` 与多 `Document` 分层架构
 - 一个 `Surface`（`MonoBehaviour`）管理一个共享原生 UI 上下文、逻辑 CSS 像素视口（`Surface.Viewport`）、单调 UI 时钟（`Surface.UIClock`）、统一输入路由（`Surface.Input`）、GPU 资源池及提交通道。
 - 多个 `Document` 可安全共享同一个 `Surface`：顶部导航 Shell、业务页面、模态详情窗（Modal）、Toast 与性能监控 HUD 各自独立维护 DOM 与资源生命周期，并通过 `Document.SetPresentation(layer, order, visible, modal)` 声明式切换层序与模态阻断。
+- **输入后端解耦设计（`URUI.Runtime` + `URUI.InputSystem`）**：`SurfaceInput` 通过 `ISurfaceInputSource` 抽象驱动，对 `com.unity.inputsystem` 保持零强依赖。当工程安装并启用新 Input System 时，条件编译子程序集 `URUI.InputSystem` 自动生效并注册 `InputSystemSurfaceInputSource`（完整支持 `Touch -> Pen -> Mouse` 分层仲裁、跨平台滚轮归一化、IME 输入法、热插拔、`InputActionSurfaceInputSource` 手柄焦点导航以及移动端 `TouchScreenKeyboard` 联动）；在纯旧输入项目下则无缝退回 `LegacyUnityInputSource`。
 
 ### 2. 原生协议版本契约
 当前七平台预编译二进制与托管层共同锁定（见 `PLUGINS.json`）：

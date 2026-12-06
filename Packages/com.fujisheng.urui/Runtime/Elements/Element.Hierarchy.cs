@@ -146,6 +146,34 @@ namespace URUI.Elements
             return result;
         }
 
+        internal void QueryTreeInto(List<Element> destination, ref ulong[] tokenScratch)
+        {
+            RequireValid();
+            destination.Clear();
+            var surface = SurfaceHandle;
+            int count = NativeMethods.urui_element_query(surface, NativeHandle, token, null, null, null, 0);
+            if (count < 0)
+            {
+                throw new InvalidOperationException("URUI 查询失败或超出元素引用预算。");
+            }
+            if (count == 0)
+            {
+                return;
+            }
+            if (tokenScratch == null || tokenScratch.Length < count)
+            {
+                tokenScratch = new ulong[Math.Max(count, 64)];
+            }
+            if (NativeMethods.urui_element_query(surface, NativeHandle, token, null, null, tokenScratch, count) != count)
+            {
+                throw new InvalidOperationException("URUI 查询快照无效。");
+            }
+            for (var i = 0; i < count; i++)
+            {
+                destination.Add(document.WrapElement(tokenScratch[i]) ?? throw new InvalidOperationException("URUI 查询节点已失效。"));
+            }
+        }
+
         /// <summary>
         /// 将同一文档的节点移动到末尾；可挂载新建或脱离层级的完整子树。
         /// </summary>

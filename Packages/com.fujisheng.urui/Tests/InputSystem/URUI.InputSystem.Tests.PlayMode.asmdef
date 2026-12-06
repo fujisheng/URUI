@@ -1,0 +1,34 @@
+{
+  "name": "URUI.InputSystem.Tests.PlayMode",
+  "rootNamespace": "URUI.InputSystem.Tests",
+  "references": [
+    "URUI.Runtime",
+    "URUI.InputSystem",
+    "Unity.InputSystem",
+    "Unity.InputSystem.TestFramework"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": true,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "URUI_INPUT_SYSTEM",
+    "ENABLE_INPUT_SYSTEM",
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.inputsystem",
+      "expression": "1.0.0",
+      "define": "URUI_INPUT_SYSTEM"
+    }
+  ],
+  "noEngineReferences": false,
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

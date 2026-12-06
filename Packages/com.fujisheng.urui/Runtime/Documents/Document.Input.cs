@@ -5,7 +5,6 @@ using URUI.Elements;
 using URUI.Controls;
 using URUI.Events;
 using URUI.Internal.Interop;
-using UnityInput = UnityEngine.Input;
 
 namespace URUI.Events
 {

@@ -42,6 +42,7 @@ URUI separates **authoring representation (HTML/CSS)**, **native layout & render
 - A `Surface` (`MonoBehaviour`) owns one native UI context, logical CSS viewport (`Surface.Viewport`), monotonic clock (`Surface.UIClock`), input router (`Surface.Input`), GPU mesh/texture caches (`RenderHost`), and submission fence tracking.
 - Multiple `Document` instances share one `Surface`, each isolating its own DOM tree, stylesheets, images, templates, and cleanup lifecycle.
 - Ordering & modal blocking across concurrent pages (such as a shell HUD bar + content pages + detail modals + telemetry overlays) are controlled declaratively via `Document.SetPresentation(int layer, int order, bool visible, bool modal)`.
+- **Input Backend Isolation (`URUI.Runtime` + `URUI.InputSystem`)**: `SurfaceInput` delegates polling through `ISurfaceInputSource` without taking a hard package dependency on `com.unity.inputsystem`. When Unity's new Input System is installed and enabled, the optional `URUI.InputSystem` sub-assembly compiles automatically via `versionDefines` / `defineConstraints` and registers `InputSystemSurfaceInputSource` (with Touch -> Pen -> Mouse arbitration, cross-platform scroll normalization, IME composition, keyboard hot-swap, optional `InputActionSurfaceInputSource` gamepad/action navigation, and mobile `TouchScreenKeyboard` sync); otherwise `LegacyUnityInputSource` handles Legacy Input Manager cleanly.
 
 ### 2. Native Contract Versions
 Currently verified across all 7 shipped binary platforms (`PLUGINS.json`):

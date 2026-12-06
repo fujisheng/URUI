@@ -13,6 +13,8 @@ namespace URUI.Controls
         /// 文档工厂构造入口。
         /// </summary>
         protected internal IntegerField(ElementContext context) : base(context) { }
+        /// <inheritdoc />
+        protected override bool IsIntegerControl => true;
         /// <summary>
         /// 读取原生控件值。
         /// </summary>

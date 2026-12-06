@@ -110,6 +110,17 @@ namespace URUI.Events
             IsImmediatePropagationStopped = true;
             IsPropagationStopped = true;
         }
+
+        internal void ResetForDispatch()
+        {
+            Target = null;
+            CurrentTarget = null;
+            PropagationPhase = PropagationPhase.None;
+            IsPropagationStopped = false;
+            IsImmediatePropagationStopped = false;
+            IsDefaultPrevented = false;
+            Dispatching = false;
+        }
     }
 
     /// <summary>

@@ -64,6 +64,10 @@ namespace URUI.Controls
         /// 多行 Enter 保留换行，单行 Enter 提交编辑。
         /// </summary>
         protected override bool SubmitOnEnter => !Multiline;
+        /// <inheritdoc />
+        protected override bool IsMultilineControl => Multiline;
+        /// <inheritdoc />
+        protected override string SanitizeExternalText(string text) => NormalizeValue(text);
         /// <summary>
         /// 单行模式拦截换行，其他值变化由表单基类处理。
         /// </summary>

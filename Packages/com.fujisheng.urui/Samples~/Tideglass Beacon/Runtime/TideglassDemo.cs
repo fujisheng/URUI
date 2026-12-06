@@ -7,6 +7,7 @@ using URUI.Animation;
 using URUI.Controls;
 using URUI.Documents;
 using URUI.Elements;
+using URUI.Events;
 using URUI.Hosting;
 
 namespace URUI.Samples.Tideglass
@@ -88,27 +89,12 @@ namespace URUI.Samples.Tideglass
             double now = surface.UIClock.Now;
             if (result && result.IsLoaded)
             {
-                if (Input.GetKeyDown(KeyCode.Escape))
-                    Request(practiceFlight ? Page.Range : Page.Lobby);
                 return;
             }
 
-            if (Input.GetKeyDown(KeyCode.F1))
-                ToggleDiagnostics();
-            if (Input.GetKeyDown(KeyCode.Escape))
-                Back();
             if (current is Page.Lobby or Page.Dispatch) TickWatchClock();
-            if (current is Page.Shop or Page.Bag)
-            {
-                if (Input.GetKeyDown(KeyCode.LeftArrow)) StepOrbit(-1);
-                if (Input.GetKeyDown(KeyCode.RightArrow)) StepOrbit(1);
-            }
             if (trial != null)
             {
-                if (Input.GetKeyDown(KeyCode.Alpha1)) trial.Cast(0);
-                if (Input.GetKeyDown(KeyCode.Alpha2)) trial.Cast(1);
-                if (Input.GetKeyDown(KeyCode.Alpha3)) trial.Cast(2);
-                if (Input.GetKeyDown(KeyCode.Alpha4)) trial.IssueOrder();
                 trial.Tick(now);
             }
             if (noticeUntil > 0 && now >= noticeUntil)
@@ -324,8 +310,73 @@ namespace URUI.Samples.Tideglass
                     break;
             }
             pageKeys = new TideglassKeyDeck(page.Body, reducedMotion);
+            page.DocumentElement.RegisterCallback<KeyDownEvent>(OnPageKeyDown, TrickleDown.TrickleDown);
+            if (page.FocusedElement == null)
+            {
+                page.Focus();
+            }
             if (showDiagnostics)
                 AddDiagnostics();
+        }
+
+        void OnPageKeyDown(KeyDownEvent evt)
+        {
+            if (transition && (!transitionSwapped || trial is { Armed: false }))
+                return;
+
+            if (evt.KeyCode == KeyCode.F1)
+            {
+                evt.PreventDefault();
+                surface.RunAfterEvent(ToggleDiagnostics);
+                return;
+            }
+
+            if (evt.KeyCode == KeyCode.Escape)
+            {
+                evt.PreventDefault();
+                surface.RunAfterEvent(Back);
+                return;
+            }
+
+            if (current is Page.Shop or Page.Bag)
+            {
+                if (evt.KeyCode == KeyCode.LeftArrow)
+                {
+                    evt.PreventDefault();
+                    StepOrbit(-1);
+                    return;
+                }
+                if (evt.KeyCode == KeyCode.RightArrow)
+                {
+                    evt.PreventDefault();
+                    StepOrbit(1);
+                    return;
+                }
+            }
+
+            if (trial != null)
+            {
+                if (evt.KeyCode == KeyCode.Alpha1)
+                {
+                    evt.PreventDefault();
+                    trial.Cast(0);
+                }
+                else if (evt.KeyCode == KeyCode.Alpha2)
+                {
+                    evt.PreventDefault();
+                    trial.Cast(1);
+                }
+                else if (evt.KeyCode == KeyCode.Alpha3)
+                {
+                    evt.PreventDefault();
+                    trial.Cast(2);
+                }
+                else if (evt.KeyCode == KeyCode.Alpha4)
+                {
+                    evt.PreventDefault();
+                    trial.IssueOrder();
+                }
+            }
         }
 
         void Bind(string id, Action callback)
@@ -618,11 +669,21 @@ namespace URUI.Samples.Tideglass
             result.SetPresentation(10, 0, true, true);
             result.SetInputEnabled(true);
             resultKeys = new TideglassKeyDeck(result.Body, reducedMotion);
+            result.DocumentElement.RegisterCallback<KeyDownEvent>(OnResultKeyDown, TrickleDown.TrickleDown);
             result.SynchronizeLayout();
             result.Q<Button>("finish").Focus();
             PlayAudio(reward);
             if (!reducedMotion)
                 resultMotion = assets.Play(result, practiceFlight ? "DrillPass" : "Result");
+        }
+
+        void OnResultKeyDown(KeyDownEvent evt)
+        {
+            if (evt.KeyCode == KeyCode.Escape)
+            {
+                evt.PreventDefault();
+                surface.RunAfterEvent(() => Request(practiceFlight ? Page.Range : Page.Lobby));
+            }
         }
 
         void ReleaseResult()

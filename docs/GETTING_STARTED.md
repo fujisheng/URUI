@@ -66,7 +66,15 @@ public sealed class QuickGreeting : MonoBehaviour
 }
 ```
 
-## 4. Next Steps
+## 4. Input Systems (New Input System, Legacy, Gamepad & Mobile TouchScreenKeyboard)
+
+URUI works out of the box across all three Unity **Active Input Handling** settings (`Old`, `New`, and `Both`):
+
+- **Zero-config default (`UnityInputBackend.Auto`)**: When `com.unity.inputsystem` is installed and active, `Surface.Input` automatically selects `InputSystem` (including under `Both`, preventing duplicate events). On Old-only projects it automatically falls back to `Legacy` without requiring `com.unity.inputsystem`.
+- **Custom `InputActionAsset` & Gamepad navigation**: Attach `URUI.InputSystem.InputActionSurfaceInputSource` to `surface.Input.InputSource` to drive `Point`, `Click`, `ScrollWheel`, `Navigate` (2D spatial focus movement + Slider/Numeric stepping), `Submit`, and `Cancel` alongside text editing and IME.
+- **Mobile `TouchScreenKeyboard`**: Enabled by default via `surface.Input.EnableVirtualKeyboard = true`, automatically tracking focused text/numeric/password fields, live edits, submit, and cancel restoration on mobile devices.
+
+## 5. Next Steps
 
 - Understand how `Surface`, `Document`, and `ABI14` work together: [Architecture Overview](ARCHITECTURE.md).
 - Configure URP RenderGraph integration: [Render Pipeline & URP](RENDER_PIPELINE_URP.md).
