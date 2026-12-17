@@ -96,6 +96,7 @@ namespace URUI
         CallbackTextureSource& operator=(CallbackTextureSource&& other) noexcept;
 
         Texture GetTexture(RenderManager& render_manager) const;
+        bool UpdateTexture(RenderManager& render_manager, Span<const byte> source, Vector2i dimensions) const;
         void ReleaseTextures(RenderManager& render_manager) const;
 
     private:

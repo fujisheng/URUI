@@ -6,6 +6,7 @@ struct LayerDependencyState
     uint64_t version = 0;
     bool dynamic = false;
     bool damageBlocked = false;
+    bool hasStaticImage = false;
     InkRegion damage;
     std::array<float, 4> damageRect{};
     explicit LayerDependencyState(Budget* budget) : words(Allocator<uint64_t>(budget))
@@ -17,7 +18,7 @@ struct LayerDependencyState
     {
         words.clear();
         version = 0;
-        dynamic = damageBlocked = false;
+        dynamic = damageBlocked = hasStaticImage = false;
         damage = {};
         damageRect = {};
     }

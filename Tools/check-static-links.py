@@ -13,8 +13,7 @@ repo = Path(__file__).resolve().parents[1]
 package = repo / "Packages/com.fujisheng.urui"
 output = (args.output or repo.parent / "Artifacts/ElementRuntime/StaticLinks").resolve()
 output.mkdir(parents=True, exist_ok=True)
-engine = Path(os.environ.get("URUI_UNITY_PLAYBACK_ENGINES", "/Applications/Unity/Hub/Editor/6000.3.22f1/Unity.app/Contents/PlaybackEngines"))
-em = Path(os.environ.get("URUI_EMSCRIPTEN_ROOT", str(engine / "WebGLSupport/BuildTools/Emscripten")))
+em = Path("/Volumes/FData/MacStorage/Applications/Unity/6000.3.22f1/PlaybackEngines/WebGLSupport/BuildTools/Emscripten")
 env = os.environ.copy()
 env.update(DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer", EM_CONFIG=str(em / ".emscripten"), EMCC_SKIP_SANITY_CHECK="1")
 results = {}
@@ -52,7 +51,7 @@ if status == 0:
     script.write_text('''const assert = require('node:assert/strict');
 const create = require('./element-runtime.js');
 create().then(m => {
-  assert.equal(m._urui_bridge_abi_version(), 14);
+  assert.equal(m._urui_bridge_abi_version(), 15);
   assert.equal(m._urui_element_api_version(), 4);
   assert.equal(m._urui_texture_protocol_version(), 1);
   const view = () => new DataView(m.HEAPU8.buffer);
@@ -89,7 +88,7 @@ create().then(m => {
   assert.equal(m._urui_document_close(surface, doc), 1);
   assert.equal(m._urui_get_texture_kind(surface, id), 0);
   assert.equal(m._urui_surface_destroy(surface), 1);
-  console.log(JSON.stringify({passed:true, nativeWasm:true, unityPlayer:false, abi:14, elementApi:4, textureProtocol:1, highBitHandlePreserved:true}));
+  console.log(JSON.stringify({passed:true, nativeWasm:true, unityPlayer:false, abi:15, elementApi:4, textureProtocol:1, highBitHandlePreserved:true}));
 }).catch(e => { console.error(e); process.exit(1); });
 ''')
     run("webgl-native-smoke", [str(em / "node/node"), str(script)])

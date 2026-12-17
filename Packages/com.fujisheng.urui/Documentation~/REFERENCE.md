@@ -1,6 +1,6 @@
 # URUI Core Public API Reference
 
-Matches package version `0.8.0-preview.1`. Lists public types and directly declared public/protected members extracted from Runtime sources for inspecting parameters, return types, defaults, and inheritance; omits internal/private types and inherited base members (see Unity docs for base APIs).
+Matches package version `0.9.0-preview.1`. Lists public types and directly declared public/protected members extracted from Runtime sources for inspecting parameters, return types, defaults, and inheritance; omits internal/private types and inherited base members (see Unity docs for base APIs).
 
 Declarations omit implementations; see [Document & Element API](API.md) for usage ordering, resource rules, and complete MonoBehaviour components. Partial types are merged and protected constructors are called by `Document` factories.
 

@@ -125,7 +125,7 @@ namespace URUI.Internal.Hosting
 
         bool CanUseFramebufferFetch()
         {
-            if (QualitySettings.activeColorSpace != ColorSpace.Linear || !HasStandardRasterShader || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            if (!HasStandardRasterShader || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
             {
                 return false;
             }
@@ -326,6 +326,10 @@ namespace URUI.Internal.Hosting
             {
                 return screen;
             }
+            if (key.Slot == -4 || key.Slot == -5)
+            {
+                return RenderTextureFormat.RHalf;
+            }
             return key.Slot == 0 && scalarMaskLayers.Contains(key.Layer) ? RenderTextureFormat.RHalf : color;
         }
 
@@ -455,6 +459,37 @@ namespace URUI.Internal.Hosting
                 if (request.Slot != 0)
                 {
                     layerBackdropSizes.Add(key, size);
+                }
+            }
+            if (SupportsScalarMask && filterInvocations.Count != 0)
+            {
+                foreach (var pair in filterInvocations)
+                {
+                    if (elementFilterElements.ContainsKey(pair.Key) || pair.Key < 0 || pair.Key >= layerCount)
+                    {
+                        continue;
+                    }
+                    var invocation = pair.Value;
+                    if (invocation.Name != "drop-shadow" || invocation.Sigma <= 0.001f)
+                    {
+                        continue;
+                    }
+                    var layer = layerCommands[pair.Key].source;
+                    if (!desiredLayerTargets.Contains((layer, 1)) && !desiredLayerTargets.Contains((layer, 2)))
+                    {
+                        continue;
+                    }
+                    var size = Region(layer).size;
+                    var keyA = (layer, -4);
+                    if (desiredLayerTargets.Add(keyA))
+                    {
+                        layerBackdropSizes[keyA] = size;
+                    }
+                    var keyB = (layer, -5);
+                    if (desiredLayerTargets.Add(keyB))
+                    {
+                        layerBackdropSizes[keyB] = size;
+                    }
                 }
             }
             ApplyLayerTargetRequests();
@@ -747,7 +782,10 @@ namespace URUI.Internal.Hosting
                         renderState.DisableScissor();
                         layerBound = false;
                         var context = pooledFilterContext;
-                        context.Open(buffer, layerCompositeMesh, LayerTexture(command.source), LayerTexture(command.source, 1), LayerTexture(command.source, 2));
+                        preparedLayerTargets.TryGetValue((command.source, -4), out var scalarA);
+                        preparedLayerTargets.TryGetValue((command.source, -5), out var scalarB);
+                        context.Open(buffer, layerCompositeMesh, LayerTexture(command.source), LayerTexture(command.source, 1), LayerTexture(command.source, 2),
+                            scalarA?.Texture, scalarB?.Texture);
                         try
                         {
                             OwnerSurface.FilterOwner(command.mask).RecordFilter(context, filterInvocations[index]);

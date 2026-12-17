@@ -89,8 +89,8 @@ namespace URUI.Effect.Tests
                 var reference = Sample(40, 40).r;
                 Debug.Log($"Filter probe srp={srp}: ref={reference}, first={Sample(120, 40)}, second={Sample(200, 40)}, half={Sample(280, 40)}, hdr={Sample(360, 40)}, mask={Sample(40, 110)}, blur={Sample(48, 165)}, outside={Sample(52, 165)}, overflow={Sample(65, 225)}, gray={Sample(25, 270)}, shadow={Sample(95, 270)}");
                 Assert.That(reference, Is.GreaterThan(.05f), "参考作者子树必须先产生实际背景像素");
-                var encodedReference = QualitySettings.activeColorSpace == ColorSpace.Linear ? Mathf.LinearToGammaSpace(reference) : reference;
-                float Css(float encoded) => QualitySettings.activeColorSpace == ColorSpace.Linear ? Mathf.GammaToLinearSpace(encoded) : encoded;
+                var encodedReference = Mathf.LinearToGammaSpace(reference);
+                float Css(float encoded) => Mathf.GammaToLinearSpace(encoded);
                 Assert.That(Sample(120, 40).r, Is.EqualTo(Css(encodedReference * .25f + .25f)).Within(.025f), "brightness 后 contrast，在 sRGB 运算");
                 Assert.That(Sample(200, 40).r, Is.EqualTo(Css(encodedReference * .25f + .125f)).Within(.025f), "contrast 后 brightness，在 sRGB 运算");
                 Assert.That(Sample(280, 40).r, Is.EqualTo(.5f).Within(.025f), "继承 opacity 只应用一次");

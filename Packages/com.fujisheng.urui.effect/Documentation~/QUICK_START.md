@@ -1,6 +1,6 @@
 # Effect Quick Start
 
-Current package version: `0.5.0-preview.1` (requires Core `0.8.0-preview.1`). Complete [Core Installation](../../com.fujisheng.urui/Documentation~/INSTALL.md) for Unity, Camera, input, and matching native libraries first.
+Current package version: `0.6.0-preview.1` (requires Core `0.9.0-preview.1`). Complete [Core Installation](../../com.fujisheng.urui/Documentation~/INSTALL.md) for Unity, Camera, input, and matching native libraries first.
 
 ## Installation & Assemblies
 

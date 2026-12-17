@@ -18,7 +18,6 @@ namespace URUI.Effect.Rendering
         // 零 GC 结构化键：命中缓存时仅按哈希 + 原始 key 逐字段比对，不分配 MemoryStream/Base64。
         internal readonly struct GradientKey : IEquatable<GradientKey>
         {
-            readonly int activeColorSpace;
             readonly int gradientColorSpace;
             readonly int mode;
             readonly ulong hash;
@@ -27,19 +26,17 @@ namespace URUI.Effect.Rendering
 
             internal GradientKey(Gradient gradient, GradientColorKey[] colors, GradientAlphaKey[] alphas)
             {
-                activeColorSpace = (int)QualitySettings.activeColorSpace;
                 gradientColorSpace = (int)gradient.colorSpace;
                 mode = (int)gradient.mode;
                 colorKeys = colors;
                 alphaKeys = alphas;
-                hash = ComputeHash(activeColorSpace, gradientColorSpace, mode, colors, alphas);
+                hash = ComputeHash(gradientColorSpace, mode, colors, alphas);
             }
 
-            static ulong ComputeHash(int activeSpace, int gradSpace, int gradMode, GradientColorKey[] colors, GradientAlphaKey[] alphas)
+            static ulong ComputeHash(int gradSpace, int gradMode, GradientColorKey[] colors, GradientAlphaKey[] alphas)
             {
                 ulong h = 14695981039346656037UL;
                 static void Mix(ref ulong state, uint word) => state = unchecked((state ^ word) * 1099511628211UL);
-                Mix(ref h, (uint)activeSpace);
                 Mix(ref h, (uint)gradSpace);
                 Mix(ref h, (uint)gradMode);
                 Mix(ref h, (uint)colors.Length);
@@ -64,7 +61,7 @@ namespace URUI.Effect.Rendering
 
             public bool Equals(GradientKey other)
             {
-                if (hash != other.hash || activeColorSpace != other.activeColorSpace || gradientColorSpace != other.gradientColorSpace || mode != other.mode)
+                if (hash != other.hash || gradientColorSpace != other.gradientColorSpace || mode != other.mode)
                 {
                     return false;
                 }

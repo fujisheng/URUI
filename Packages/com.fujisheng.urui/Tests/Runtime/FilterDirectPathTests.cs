@@ -80,21 +80,18 @@ namespace URUI.Tests
                 AssertPixel(96, new Color(gray, gray, gray), alpha);
                 AssertPixel(136, new Color(.75f, .45f, .75f), alpha * .5f);
                 var captureRoot = System.Environment.GetEnvironmentVariable("URUI_EFFECT_CAPTURE_OUTPUT") ??
-                    Path.GetFullPath(Path.Combine(Application.dataPath, "../../../candidate"));
+                    Path.Combine(Application.temporaryCachePath, "urui-candidate");
                 var output = Path.Combine(captureRoot, QualitySettings.activeColorSpace.ToString());
                 Directory.CreateDirectory(output);
                 File.WriteAllText(Path.Combine(output, "css-structure.json"), JsonUtility.ToJson(structure, true));
                 // 浏览器截图使用 sRGB；浮点读回值单独归一化用于同一表示的比较。
-                if (QualitySettings.activeColorSpace == ColorSpace.Linear)
+                var pixels = read.GetPixels();
+                for (var index = 0; index < pixels.Length; index++)
                 {
-                    var pixels = read.GetPixels();
-                    for (var index = 0; index < pixels.Length; index++)
-                    {
-                        pixels[index] = pixels[index].gamma;
-                    }
-                    read.SetPixels(pixels);
-                    read.Apply();
+                    pixels[index] = pixels[index].gamma;
                 }
+                read.SetPixels(pixels);
+                read.Apply();
                 File.WriteAllBytes(Path.Combine(output, "CssFilterDirect.png"), read.EncodeToPNG());
                 document.Q("fallback-input").Style.Set("filter", "brightness(.5)");
                 document.SynchronizeLayout();
@@ -124,7 +121,7 @@ namespace URUI.Tests
                 }
                 void AssertPixel(int x, Color encoded, float opacity)
                 {
-                    var color = QualitySettings.activeColorSpace == ColorSpace.Linear ? encoded.linear : encoded;
+                    var color = encoded.linear;
                     var expected = color * opacity;
                     var actual = read.GetPixel(x, 31);
                     for (var channel = 0; channel < 3; channel++)

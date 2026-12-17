@@ -10,5 +10,6 @@ namespace URUI
         ColourbPremultiplied tint{255, 255, 255, 255};
         Vector2f uv_scale{1, 1};
         Vector2f uv_offset{0, 0};
+        float opacity = 1.0f;
     };
 }

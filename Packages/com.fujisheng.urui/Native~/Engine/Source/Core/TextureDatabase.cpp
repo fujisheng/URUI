@@ -39,6 +39,26 @@ namespace URUI
         texture_list.erase(callback_index);
     }
 
+    bool CallbackTextureDatabase::UpdateTexture(RenderInterface* render_interface, StableVectorIndex callback_index,
+                                                Span<const byte> source, Vector2i dimensions)
+    {
+        if (callback_index == StableVectorIndex::Invalid)
+        {
+            return false;
+        }
+        CallbackTextureEntry& data = texture_list[callback_index];
+        if (!data.texture_handle || !render_interface)
+        {
+            return false;
+        }
+        if (render_interface->UpdateTexture(data.texture_handle, source, dimensions))
+        {
+            data.dimensions = dimensions;
+            return true;
+        }
+        return false;
+    }
+
     Vector2i CallbackTextureDatabase::GetDimensions(RenderManager* render_manager, RenderInterface* render_interface,
                                                     StableVectorIndex callback_index)
     {

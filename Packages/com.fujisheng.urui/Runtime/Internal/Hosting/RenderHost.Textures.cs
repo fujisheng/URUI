@@ -16,16 +16,22 @@ namespace URUI.Internal.Hosting
             internal Texture2D Texture;
             internal Vector4 SourceInfo;
             internal bool IsUNorm;
+            internal NativeMethods.NativeTextureFormat Format;
+            internal uint Revision;
+            internal ulong CheckedSerial;
         }
 
         static ushort[] opaqueSrgbToLinearHalf;
         static ushort[] linearByteToHalf;
         static bool? rgbaHalfTextureSupported;
+        static bool? r8TextureSupported;
         byte[] textureCopyScratch = Array.Empty<byte>();
 
         static bool SupportsPrelinearizedNativeAtlas
-            => QualitySettings.activeColorSpace == ColorSpace.Linear &&
-               (rgbaHalfTextureSupported ??= SystemInfo.SupportsTextureFormat(TextureFormat.RGBAHalf));
+            => rgbaHalfTextureSupported ??= SystemInfo.SupportsTextureFormat(TextureFormat.RGBAHalf);
+
+        static bool SupportsR8Texture
+            => r8TextureSupported ??= SystemInfo.SupportsTextureFormat(TextureFormat.R8);
 
         static void EnsureHalfLookupTables()
         {
@@ -58,15 +64,19 @@ namespace URUI.Internal.Hosting
             return Mathf.FloatToHalf(lin);
         }
 
-        Texture LoadTexture(ulong id) => LoadTextureInfo(id, out _, out _, out _);
+        Texture LoadTexture(ulong id) => LoadTextureInfo(id, out _, out _, out _, out _);
 
         unsafe Texture LoadTextureInfo(ulong id, out Vector4 sourceInfo, out bool isLive, out bool isUNorm)
+            => LoadTextureInfo(id, out sourceInfo, out isLive, out isUNorm, out _);
+
+        unsafe Texture LoadTextureInfo(ulong id, out Vector4 sourceInfo, out bool isLive, out bool isUNorm, out uint nativeRevision)
         {
             if (id == 0)
             {
                 sourceInfo = TextureShaderState.SolidWhiteSourceInfo;
                 isLive = false;
                 isUNorm = true;
+                nativeRevision = 0;
                 return white;
             }
 
@@ -79,6 +89,7 @@ namespace URUI.Internal.Hosting
                     isLive = false;
                     isUNorm = true;
                 }
+                nativeRevision = 0;
                 return borrowed;
             }
 
@@ -86,10 +97,47 @@ namespace URUI.Internal.Hosting
             {
                 if (old.Texture)
                 {
-                    sourceInfo = old.SourceInfo;
-                    isLive = false;
-                    isUNorm = old.IsUNorm;
-                    return old.Texture;
+                    if (old.Format != NativeMethods.NativeTextureFormat.A8 || old.CheckedSerial == resourceSerial)
+                    {
+                        sourceInfo = old.SourceInfo;
+                        isLive = false;
+                        isUNorm = old.IsUNorm;
+                        nativeRevision = old.Revision;
+                        return old.Texture;
+                    }
+                    var revOk = NativeMethods.urui_get_texture_revision(SurfaceHandle, id, out var currentRevision) == NativeStatus.Ok;
+                    if (!revOk || currentRevision == old.Revision)
+                    {
+                        old.CheckedSerial = resourceSerial;
+                        textures[id] = old;
+                        sourceInfo = old.SourceInfo;
+                        isLive = false;
+                        isUNorm = old.IsUNorm;
+                        nativeRevision = revOk ? currentRevision : old.Revision;
+                        return old.Texture;
+                    }
+                    if (NativeMethods.urui_get_texture_info(SurfaceHandle, id, out int uw, out int uh, out int ulen) == NativeStatus.Ok &&
+                        old.Texture.format == TextureFormat.R8 &&
+                        uw == old.Texture.width &&
+                        uh == old.Texture.height &&
+                        ulen == uw * uh)
+                    {
+                        var raw = old.Texture.GetRawTextureData<byte>();
+                        if (NativeMethods.urui_copy_texture(SurfaceHandle, id, (byte*)NativeArrayUnsafeUtility.GetUnsafePtr(raw), ulen) == NativeStatus.Ok)
+                        {
+                            // Keep R8 atlas readable for future incremental glyph uploads.
+                            old.Texture.Apply(false, false);
+                            old.Revision = currentRevision;
+                            old.CheckedSerial = resourceSerial;
+                            textures[id] = old;
+                            sourceInfo = old.SourceInfo;
+                            isLive = false;
+                            isUNorm = old.IsUNorm;
+                            nativeRevision = currentRevision;
+                            return old.Texture;
+                        }
+                    }
+                    DestroyRenderObject(old.Texture);
                 }
                 textures.Remove(id);
             }
@@ -99,111 +147,200 @@ namespace URUI.Internal.Hosting
                 sourceInfo = TextureShaderState.SolidWhiteSourceInfo;
                 isLive = false;
                 isUNorm = true;
+                nativeRevision = 0;
                 return white;
             }
 
-            if (w <= 0 || h <= 0 || length != w * h * 4)
-            {
-                sourceInfo = TextureShaderState.SolidWhiteSourceInfo;
-                isLive = false;
-                isUNorm = true;
-                return white;
-            }
+            var nativeFormat = NativeMethods.urui_get_texture_format(SurfaceHandle, id, out var rawFormat) == NativeStatus.Ok
+                ? (NativeMethods.NativeTextureFormat)rawFormat
+                : NativeMethods.NativeTextureFormat.Rgba8;
+            var revision = NativeMethods.urui_get_texture_revision(SurfaceHandle, id, out var revValue) == NativeStatus.Ok ? revValue : 0u;
 
             Texture2D texture;
             float kind;
             bool unorm;
-            if (SupportsPrelinearizedNativeAtlas)
+            if (nativeFormat == NativeMethods.NativeTextureFormat.A8)
             {
-                if (textureCopyScratch.Length < length)
-                {
-                    var next = Math.Max(length, textureCopyScratch.Length * 2 + 4096);
-                    textureCopyScratch = new byte[next];
-                }
-                if (NativeMethods.urui_copy_texture(SurfaceHandle, id, textureCopyScratch, length) != NativeStatus.Ok)
+                if (w <= 0 || h <= 0 || length != w * h)
                 {
                     sourceInfo = TextureShaderState.SolidWhiteSourceInfo;
                     isLive = false;
                     isUNorm = true;
+                    nativeRevision = 0;
                     return white;
                 }
-                EnsureHalfLookupTables();
-                texture = new Texture2D(w, h, TextureFormat.RGBAHalf, false, true)
+                if (SupportsR8Texture)
                 {
-                    hideFlags = HideFlags.HideAndDontSave,
-                    wrapMode = TextureWrapMode.Clamp,
-                    filterMode = FilterMode.Bilinear
-                };
-                var raw = texture.GetRawTextureData<ushort>();
-                var dst = (ushort*)NativeArrayUnsafeUtility.GetUnsafePtr(raw);
-                var opaque = opaqueSrgbToLinearHalf;
-                var alphaLut = linearByteToHalf;
-                var pixelCount = w * h;
-                fixed (byte* src = textureCopyScratch)
-                {
-                    for (var i = 0; i < pixelCount; i++)
+                    texture = new Texture2D(w, h, TextureFormat.R8, false, true)
                     {
-                        var off = i * 4;
-                        var a = src[off + 3];
-                        if (a == 0)
+                        hideFlags = HideFlags.HideAndDontSave,
+                        wrapMode = TextureWrapMode.Clamp,
+                        filterMode = FilterMode.Bilinear
+                    };
+                    var raw = texture.GetRawTextureData<byte>();
+                    if (NativeMethods.urui_copy_texture(SurfaceHandle, id, (byte*)NativeArrayUnsafeUtility.GetUnsafePtr(raw), length) != NativeStatus.Ok)
+                    {
+                        DestroyRenderObject(texture);
+                        sourceInfo = TextureShaderState.SolidWhiteSourceInfo;
+                        isLive = false;
+                        isUNorm = true;
+                        nativeRevision = 0;
+                        return white;
+                    }
+                    // Keep CPU copy alive so incremental glyph pages update in place without reallocating Texture2D.
+                    texture.Apply(false, false);
+                    kind = TextureShaderState.NativeMonochromeR8Kind;
+                    unorm = true;
+                }
+                else
+                {
+                    if (textureCopyScratch.Length < length)
+                    {
+                        var next = Math.Max(length, textureCopyScratch.Length * 2 + 4096);
+                        textureCopyScratch = new byte[next];
+                    }
+                    if (NativeMethods.urui_copy_texture(SurfaceHandle, id, textureCopyScratch, length) != NativeStatus.Ok)
+                    {
+                        sourceInfo = TextureShaderState.SolidWhiteSourceInfo;
+                        isLive = false;
+                        isUNorm = true;
+                        nativeRevision = 0;
+                        return white;
+                    }
+                    texture = new Texture2D(w, h, TextureFormat.RGBA32, false, true)
+                    {
+                        hideFlags = HideFlags.HideAndDontSave,
+                        wrapMode = TextureWrapMode.Clamp,
+                        filterMode = FilterMode.Bilinear
+                    };
+                    var raw = texture.GetRawTextureData<byte>();
+                    var dst = (byte*)NativeArrayUnsafeUtility.GetUnsafePtr(raw);
+                    var pixelCount = w * h;
+                    fixed (byte* src = textureCopyScratch)
+                    {
+                        for (var i = 0; i < pixelCount; i++)
                         {
-                            dst[off] = 0;
-                            dst[off + 1] = 0;
-                            dst[off + 2] = 0;
-                            dst[off + 3] = 0;
-                        }
-                        else if (a == 255)
-                        {
-                            dst[off] = opaque[src[off]];
-                            dst[off + 1] = opaque[src[off + 1]];
-                            dst[off + 2] = opaque[src[off + 2]];
-                            dst[off + 3] = alphaLut[255];
-                        }
-                        else
-                        {
-                            var alpha = a * (1f / 255f);
-                            var invAlpha = 255f / a;
-                            dst[off] = PremultipliedSrgbChannelToLinearHalf(src[off], alpha, invAlpha);
-                            dst[off + 1] = PremultipliedSrgbChannelToLinearHalf(src[off + 1], alpha, invAlpha);
-                            dst[off + 2] = PremultipliedSrgbChannelToLinearHalf(src[off + 2], alpha, invAlpha);
-                            dst[off + 3] = alphaLut[a];
+                            var a = src[i];
+                            var off = i * 4;
+                            dst[off] = a;
+                            dst[off + 1] = a;
+                            dst[off + 2] = a;
+                            dst[off + 3] = a;
                         }
                     }
+                    texture.Apply(false, true);
+                    kind = TextureShaderState.NativeSrgbKind;
+                    unorm = GraphicsFormatUtility.IsUNormFormat(GraphicsFormatUtility.GetLinearFormat(texture.graphicsFormat));
                 }
-                texture.Apply(false, true);
-                kind = TextureShaderState.NativePrelinearizedKind;
-                unorm = false;
             }
             else
             {
-                texture = new Texture2D(w, h, TextureFormat.RGBA32, false, true)
+                if (w <= 0 || h <= 0 || length != w * h * 4)
                 {
-                    hideFlags = HideFlags.HideAndDontSave,
-                    wrapMode = TextureWrapMode.Clamp,
-                    filterMode = FilterMode.Bilinear
-                };
-                var raw = texture.GetRawTextureData<byte>();
-                if (NativeMethods.urui_copy_texture(SurfaceHandle, id, (byte*)NativeArrayUnsafeUtility.GetUnsafePtr(raw), length) != NativeStatus.Ok)
-                {
-                    DestroyRenderObject(texture);
                     sourceInfo = TextureShaderState.SolidWhiteSourceInfo;
                     isLive = false;
                     isUNorm = true;
+                    nativeRevision = 0;
                     return white;
                 }
-                texture.Apply(false, true);
-                kind = TextureShaderState.NativeSrgbKind;
-                unorm = GraphicsFormatUtility.IsUNormFormat(GraphicsFormatUtility.GetLinearFormat(texture.graphicsFormat));
+                if (SupportsPrelinearizedNativeAtlas)
+                {
+                    if (textureCopyScratch.Length < length)
+                    {
+                        var next = Math.Max(length, textureCopyScratch.Length * 2 + 4096);
+                        textureCopyScratch = new byte[next];
+                    }
+                    if (NativeMethods.urui_copy_texture(SurfaceHandle, id, textureCopyScratch, length) != NativeStatus.Ok)
+                    {
+                        sourceInfo = TextureShaderState.SolidWhiteSourceInfo;
+                        isLive = false;
+                        isUNorm = true;
+                        nativeRevision = 0;
+                        return white;
+                    }
+                    EnsureHalfLookupTables();
+                    texture = new Texture2D(w, h, TextureFormat.RGBAHalf, false, true)
+                    {
+                        hideFlags = HideFlags.HideAndDontSave,
+                        wrapMode = TextureWrapMode.Clamp,
+                        filterMode = FilterMode.Bilinear
+                    };
+                    var raw = texture.GetRawTextureData<ushort>();
+                    var dst = (ushort*)NativeArrayUnsafeUtility.GetUnsafePtr(raw);
+                    var opaque = opaqueSrgbToLinearHalf;
+                    var alphaLut = linearByteToHalf;
+                    var pixelCount = w * h;
+                    fixed (byte* src = textureCopyScratch)
+                    {
+                        for (var i = 0; i < pixelCount; i++)
+                        {
+                            var off = i * 4;
+                            var a = src[off + 3];
+                            if (a == 0)
+                            {
+                                dst[off] = 0;
+                                dst[off + 1] = 0;
+                                dst[off + 2] = 0;
+                                dst[off + 3] = 0;
+                            }
+                            else if (a == 255)
+                            {
+                                dst[off] = opaque[src[off]];
+                                dst[off + 1] = opaque[src[off + 1]];
+                                dst[off + 2] = opaque[src[off + 2]];
+                                dst[off + 3] = alphaLut[255];
+                            }
+                            else
+                            {
+                                var alpha = a * (1f / 255f);
+                                var invAlpha = 255f / a;
+                                dst[off] = PremultipliedSrgbChannelToLinearHalf(src[off], alpha, invAlpha);
+                                dst[off + 1] = PremultipliedSrgbChannelToLinearHalf(src[off + 1], alpha, invAlpha);
+                                dst[off + 2] = PremultipliedSrgbChannelToLinearHalf(src[off + 2], alpha, invAlpha);
+                                dst[off + 3] = alphaLut[a];
+                            }
+                        }
+                    }
+                    texture.Apply(false, true);
+                    kind = TextureShaderState.NativePrelinearizedKind;
+                    unorm = false;
+                }
+                else
+                {
+                    texture = new Texture2D(w, h, TextureFormat.RGBA32, false, true)
+                    {
+                        hideFlags = HideFlags.HideAndDontSave,
+                        wrapMode = TextureWrapMode.Clamp,
+                        filterMode = FilterMode.Bilinear
+                    };
+                    var raw = texture.GetRawTextureData<byte>();
+                    if (NativeMethods.urui_copy_texture(SurfaceHandle, id, (byte*)NativeArrayUnsafeUtility.GetUnsafePtr(raw), length) != NativeStatus.Ok)
+                    {
+                        DestroyRenderObject(texture);
+                        sourceInfo = TextureShaderState.SolidWhiteSourceInfo;
+                        isLive = false;
+                        isUNorm = true;
+                        nativeRevision = 0;
+                        return white;
+                    }
+                    texture.Apply(false, true);
+                    kind = TextureShaderState.NativeSrgbKind;
+                    unorm = GraphicsFormatUtility.IsUNormFormat(GraphicsFormatUtility.GetLinearFormat(texture.graphicsFormat));
+                }
             }
 
             sourceInfo = new Vector4(w, h, kind, 0f);
             isLive = false;
             isUNorm = unorm;
+            nativeRevision = revision;
             textures[id] = new NativeTextureEntry
             {
                 Texture = texture,
                 SourceInfo = sourceInfo,
-                IsUNorm = unorm
+                IsUNorm = unorm,
+                Format = nativeFormat,
+                Revision = revision,
+                CheckedSerial = resourceSerial
             };
             return texture;
         }

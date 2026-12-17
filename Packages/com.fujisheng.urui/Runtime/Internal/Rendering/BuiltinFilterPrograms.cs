@@ -154,8 +154,8 @@ namespace URUI.Internal.Rendering
                         context.Copy(FilterBuffer.Source, FilterBuffer.Destination);
                         return;
                     }
-                    // Zero-blur drop-shadow: skip both blur passes and composite directly from Source -> Destination.
-                    DrawDropShadow(context, invocation, FilterBuffer.Source, FilterBuffer.Destination);
+                    // 零模糊阴影直接采样 Source.a 并走 Pass 0。
+                    DrawDropShadow(context, invocation, context.Texture(FilterBuffer.Source), FilterBuffer.Destination, 0);
                     return;
                 }
 
@@ -182,7 +182,24 @@ namespace URUI.Internal.Rendering
                     return;
                 }
 
-                // Ping-pong into Scratch using scalar-alpha passes so DropShadow composites directly into Destination.
+                if (context.HasScalarScratch)
+                {
+                    // 阴影模糊走单通道 RHalf 临时目标，带宽降至 1/4，再用 Pass 1 读取 .r 合成。
+                    var scalarA = (RenderTexture)context.ScalarScratchTexture(0);
+                    var scalarB = (RenderTexture)context.ScalarScratchTexture(1);
+                    context.DrawScalar(blur.Material, properties, hPass, (RenderTexture)context.Texture(FilterBuffer.Source), scalarA);
+                    if (verticalMaxRadius != horizontalMaxRadius)
+                    {
+                        UpdateGaussianTable(sigma, verticalMaxRadius);
+                        properties.SetVector(blurId, new Vector4(cachedTapCount, 1f / context.Size.x, 1f / context.Size.y, cachedCenterWeight));
+                        properties.SetVectorArray(blurTapsId, taps);
+                    }
+                    context.DrawScalar(blur.Material, properties, vPass, scalarA, scalarB);
+                    DrawDropShadow(context, invocation, scalarB, FilterBuffer.Destination, 1);
+                    return;
+                }
+
+                // 不支持 RHalf 时回退为全彩临时目标并在 Pass 0 读取 _Shadow.a。
                 context.Draw(blur.Material, properties, hPass, FilterBuffer.Source, FilterBuffer.Destination);
                 if (verticalMaxRadius != horizontalMaxRadius)
                 {
@@ -191,17 +208,17 @@ namespace URUI.Internal.Rendering
                     properties.SetVectorArray(blurTapsId, taps);
                 }
                 context.Draw(blur.Material, properties, vPass, FilterBuffer.Destination, FilterBuffer.Scratch);
-                DrawDropShadow(context, invocation, FilterBuffer.Scratch, FilterBuffer.Destination);
+                DrawDropShadow(context, invocation, context.Texture(FilterBuffer.Scratch), FilterBuffer.Destination, 0);
             }
 
-            void DrawDropShadow(FilterRenderContext context, FilterInvocation invocation, FilterBuffer shadowSource, FilterBuffer target)
+            void DrawDropShadow(FilterRenderContext context, FilterInvocation invocation, Texture shadowTexture, FilterBuffer target, int pass)
             {
                 properties.Clear();
-                properties.SetTexture(shadowId, context.Texture(shadowSource));
+                properties.SetTexture(shadowId, shadowTexture);
                 properties.SetVector(offsetId, new Vector4(invocation.Offset.x / context.Size.x, -invocation.Offset.y / context.Size.y, 0f, 0f));
-                var color = QualitySettings.activeColorSpace == ColorSpace.Linear ? invocation.Color.linear : invocation.Color;
+                var color = invocation.Color.linear;
                 properties.SetVector(shadowColorId, new Vector4(color.r, color.g, color.b, color.a));
-                context.Draw(composite.Material, properties, 0, FilterBuffer.Source, target);
+                context.Draw(composite.Material, properties, pass, FilterBuffer.Source, target);
             }
 
             public void Dispose()

@@ -62,13 +62,13 @@ result.Q<Button>("finish").Clicked += () => Request(Page.Lobby);
 
 ## 安装 Core
 
-在 Unity Package Manager 中选择 **Install package from git URL**，粘贴下面的地址即可安装 **0.8.0-preview.1** 版 Core 运行时。
+在 Unity Package Manager 中选择 **Install package from git URL**，粘贴下面的地址即可安装 **0.9.0-preview.1** 版 Core 运行时。
 
 ```text
-https://github.com/fujisheng/URUI.git?path=/Packages/com.fujisheng.urui#v0.8.0-preview.1
+https://github.com/fujisheng/URUI.git?path=/Packages/com.fujisheng.urui#v0.9.0-preview.1
 ```
 
-Core 自带控件、渲染器和示例场景。需要视觉特效时可加装 Effect，需要可视化工作台时可加装 Authoring。发布页提供三个模块各自的 UPM 安装包。[版本说明与下载](https://github.com/fujisheng/URUI/releases/tag/v0.8.0-preview.1) · [安装指南](Packages/com.fujisheng.urui/Documentation~/INSTALL_ZH.md)
+Core 自带控件、渲染器和示例场景。需要视觉特效时可加装 Effect，需要可视化工作台时可加装 Authoring。发布页提供三个模块各自的 UPM 安装包。[版本说明与下载](https://github.com/fujisheng/URUI/releases/tag/v0.9.0-preview.1) · [安装指南](Packages/com.fujisheng.urui/Documentation~/INSTALL_ZH.md)
 
 ## 可以用它做什么
 

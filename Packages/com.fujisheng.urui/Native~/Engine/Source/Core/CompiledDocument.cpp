@@ -7,6 +7,7 @@
 #include <URUI/Core/ElementDocument.h>
 #include <URUI/Core/StreamMemory.h>
 #include <URUI/Core/Utilities.h>
+#include <mutex>
 
 namespace URUI
 {
@@ -846,6 +847,40 @@ namespace URUI
             encoded.insert(encoded.end(), payload.begin(), payload.end());
             output = std::move(encoded);
         }
+        bool TryPeekCompiledHeader(const byte* data, size_t size, const byte*& payload, size_t& payload_size,
+                                   uint64_t& payload_hash, String& error)
+        {
+            if (!data || size > CompiledArchive::MaxBytes)
+            {
+                error = "Invalid compiled asset size.";
+                return false;
+            }
+            CompiledArchive header(data, size);
+            String magic;
+            uint32_t schema = 0;
+            uint32_t semantics = 0;
+            uint64_t length = 0;
+            uint64_t hash = 0;
+            header.Value(magic);
+            header.Value(schema);
+            header.Value(semantics);
+            header.Value(length);
+            header.Value(hash);
+            if (magic != "URUI compiled document" || schema != 2 || semantics != 1)
+            {
+                error = "Compiled asset version mismatch; reimport its source.";
+                return false;
+            }
+            if (length != header.Remaining())
+            {
+                error = "Compiled asset length mismatch.";
+                return false;
+            }
+            payload_size = size_t(length);
+            payload_hash = hash;
+            payload = data + size - payload_size;
+            return true;
+        }
     }
     bool CompileDocument(const String& html, const String& source, FileInterface* files, Vector<byte>& output,
                          Vector<Diagnostic>& diagnostics, bool fragment)
@@ -889,36 +924,19 @@ namespace URUI
                               const PropertySpecification* rebind)
     try
     {
-        if (!data || size > CompiledArchive::MaxBytes)
-        {
-            throw std::runtime_error("Invalid compiled asset size.");
-        }
-        CompiledArchive header(data, size);
-        String magic;
-        uint32_t schema = 0;
-        uint32_t semantics = 0;
-        uint64_t length = 0;
+        const byte* payload = nullptr;
+        size_t payload_size = 0;
         uint64_t hash = 0;
-        header.Value(magic);
-        header.Value(schema);
-        header.Value(semantics);
-        header.Value(length);
-        header.Value(hash);
-        if (magic != "URUI compiled document" || schema != 2 || semantics != 1)
+        if (!TryPeekCompiledHeader(data, size, payload, payload_size, hash, error))
         {
-            throw std::runtime_error("Compiled asset version mismatch; reimport its source.");
+            return false;
         }
-        if (length != header.Remaining())
-        {
-            throw std::runtime_error("Compiled asset length mismatch.");
-        }
-        const auto* payload = data + size - size_t(length);
-        if (ContentHash(payload, size_t(length)) != hash)
+        if (ContentHash(payload, payload_size) != hash)
         {
             throw std::runtime_error("Compiled asset checksum mismatch.");
         }
         CompiledDocument compiled;
-        CompiledArchive reader(payload, size_t(length), rebind);
+        CompiledArchive reader(payload, payload_size, rebind);
         reader.Document(compiled);
         if (!reader.Complete())
         {
@@ -1040,25 +1058,35 @@ namespace URUI
             static size_t bytes = 0;
             return bytes;
         }
+        std::mutex& CompiledDocumentCacheMutex()
+        {
+            static std::mutex mutex;
+            return mutex;
+        }
     }
 
     SharedPtr<const CompiledDocument> ReadCompiledDocumentCached(const byte* data, size_t size, String& error)
+    try
     {
-        if (!data || size == 0 || size > CompiledArchive::MaxBytes)
+        const byte* payload = nullptr;
+        size_t payload_size = 0;
+        uint64_t payload_hash = 0;
+        if (!TryPeekCompiledHeader(data, size, payload, payload_size, payload_hash, error))
         {
-            error = "Invalid compiled asset size.";
             return {};
         }
-        const uint64_t quick_hash = ContentHash(data, size);
-        auto& entries = CompiledDocumentCacheEntries();
-        for (auto it = entries.begin(); it != entries.end(); ++it)
         {
-            if (it->hash == quick_hash && it->encoded.size() == size &&
-                std::memcmp(it->encoded.data(), data, size) == 0)
+            std::lock_guard<std::mutex> lock(CompiledDocumentCacheMutex());
+            auto& entries = CompiledDocumentCacheEntries();
+            for (auto it = entries.begin(); it != entries.end(); ++it)
             {
-                entries.splice(entries.begin(), entries, it);
-                error.clear();
-                return entries.front().document;
+                if (it->hash == payload_hash && it->encoded.size() == size &&
+                    std::memcmp(it->encoded.data(), data, size) == 0)
+                {
+                    entries.splice(entries.begin(), entries, it);
+                    error.clear();
+                    return entries.front().document;
+                }
             }
         }
         auto result = MakeShared<CompiledDocument>();
@@ -1070,22 +1098,45 @@ namespace URUI
         constexpr size_t maxEncodedBytes = 16 * 1024 * 1024;
         if (size <= maxEncodedBytes)
         {
+            std::lock_guard<std::mutex> lock(CompiledDocumentCacheMutex());
+            auto& entries = CompiledDocumentCacheEntries();
+            for (auto it = entries.begin(); it != entries.end(); ++it)
+            {
+                if (it->hash == payload_hash && it->encoded.size() == size &&
+                    std::memcmp(it->encoded.data(), data, size) == 0)
+                {
+                    entries.splice(entries.begin(), entries, it);
+                    return entries.front().document;
+                }
+            }
             auto& bytes = CompiledDocumentCacheBytes();
             while (!entries.empty() && (entries.size() >= maxEntries || bytes + size > maxEncodedBytes))
             {
                 bytes -= entries.back().encoded.size();
                 entries.pop_back();
             }
-            entries.push_front({quick_hash, Vector<byte>(data, data + size), result});
+            entries.push_front({payload_hash, Vector<byte>(data, data + size), result});
             bytes += size;
         }
         return result;
     }
+    catch (const std::exception& failure)
+    {
+        error = failure.what();
+        return {};
+    }
 
     void ClearCompiledDocumentCache()
     {
+        std::lock_guard<std::mutex> lock(CompiledDocumentCacheMutex());
         CompiledDocumentCacheEntries().clear();
         CompiledDocumentCacheBytes() = 0;
+    }
+
+    size_t GetCompiledDocumentCacheBytes() noexcept
+    {
+        std::lock_guard<std::mutex> lock(CompiledDocumentCacheMutex());
+        return CompiledDocumentCacheBytes();
     }
 
     bool BuildCompiledDocument(ElementDocument& target, CompiledDocument&& compiled, Vector<Diagnostic>& diagnostics)

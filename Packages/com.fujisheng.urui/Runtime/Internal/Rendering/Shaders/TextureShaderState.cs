@@ -11,6 +11,7 @@ namespace URUI.Internal.Rendering.Shaders
     // 3: native owned pre-linearized premultiplied RGBAHalf atlas (1-tap hardware SampleLevel in Linear & Gamma).
     // 4: borrowed Unity opaque (no alpha channel) Clamp+Bilinear texture (1-tap hardware SampleLevel with flipped V).
     // 5: borrowed Unity UNorm alpha Clamp+Bilinear texture (1-tap hardware SampleLevel with exact a==1 / a==0 early-out).
+    // 6: native owned top-row-first R8 monochrome glyph atlas (1-tap hardware SampleLevel.r -> float4(a,a,a,a)).
     internal static class TextureShaderState
     {
         internal const float NativeSrgbKind = 0f;
@@ -19,12 +20,13 @@ namespace URUI.Internal.Rendering.Shaders
         internal const float NativePrelinearizedKind = 3f;
         internal const float BorrowedHardwareOpaqueKind = 4f;
         internal const float BorrowedUnormFastAlphaKind = 5f;
+        internal const float NativeMonochromeR8Kind = 6f;
         internal static readonly Vector4 SolidWhiteSourceInfo = new Vector4(4f, 4f, SolidWhiteKind, 0f);
 
         static readonly int borrowed = Shader.PropertyToID("_UruiBorrowedTexture");
         static readonly int size = Shader.PropertyToID("_UruiSourceSize");
 
-        internal static bool IsHardwareFastOnlyKind(float kind) => kind >= 1.5f && kind <= 4.5f;
+        internal static bool IsHardwareFastOnlyKind(float kind) => (kind >= 1.5f && kind <= 4.5f) || kind >= 5.5f;
 
         internal static Vector4 ComputeBorrowedSourceInfo(Texture texture, int width, int height, GraphicsFormat format, FilterMode filterMode, TextureWrapMode wrapMode)
         {
@@ -77,16 +79,6 @@ namespace URUI.Internal.Rendering.Shaders
 
         internal static Vector4 SourceInfo(Texture texture, ulong id)
             => new Vector4(texture.width, texture.height, SourceKind(texture, id), 0f);
-
-        internal static float Apply(MaterialPropertyBlock block, Texture texture, ulong id)
-        {
-            var kind = SourceKind(texture, id);
-            block.SetFloat(borrowed, kind);
-            var width = texture.width;
-            var height = texture.height;
-            block.SetVector(size, new Vector4(width, height, 1f / width, 1f / height));
-            return kind;
-        }
 
         internal static void Apply(MaterialPropertyBlock block, in Vector4 sourceInfo)
         {

@@ -104,10 +104,6 @@ namespace URUI.Effect.Tests
         }
         static Color Over(Color source, Color destination)
         {
-            if (QualitySettings.activeColorSpace != ColorSpace.Linear)
-            {
-                return source + destination * (1 - source.a);
-            }
             float Encode(float x) => x <= .0031308f ? x * 12.92f : 1.055f * Mathf.Pow(Mathf.Max(0, x), 1 / 2.4f) - .055f;
             float Decode(float x) => x <= .04045f ? x / 12.92f : Mathf.Pow(Mathf.Max(0, (x + .055f) / 1.055f), 2.4f);
             var alpha = source.a + destination.a * (1 - source.a);

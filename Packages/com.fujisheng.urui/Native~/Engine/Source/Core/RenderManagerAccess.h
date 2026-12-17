@@ -28,6 +28,9 @@ namespace URUI
 
         static void GetTextureSourceList(RenderManager* render_manager, StringList& source_list);
         static const Mesh& GetMesh(RenderManager* render_manager, const Geometry& geometry);
+        static bool MatchesMesh(RenderManager* render_manager, const Geometry& geometry, const Mesh& other);
+        static bool UpdateCallbackTexture(RenderManager* render_manager, const CallbackTexture& texture,
+                                          Span<const byte> source, Vector2i dimensions);
 
         static bool ReleaseTexture(RenderManager* render_manager, const String& texture_source);
         static void ReleaseAllTextures(RenderManager* render_manager);
@@ -36,6 +39,7 @@ namespace URUI
         friend class CompiledFilter;
         friend class CompiledShader;
         friend class CallbackTexture;
+        friend class CallbackTextureSource;
         friend class Geometry;
         friend class Texture;
 

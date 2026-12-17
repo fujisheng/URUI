@@ -20,6 +20,34 @@ namespace URUI.Hosting
             long geometryUploadBytes,
             long parameterUploadBytes,
             long parameterCopyBytes)
+            : this(ready, loadedDocuments, recordedGeometryDraws, recordedExternalGeometryDraws,
+                nativePlanCommandCount, nativePlanGeometryBytes, nativePlanFrameBytes,
+                nativePlanAllocations, nativePlanFrees, nativePlanAllocatedBytes,
+                geometryUploadBytes, parameterUploadBytes, parameterCopyBytes,
+                0, 0, 0, 0, 0, 0)
+        {
+        }
+
+        public SurfaceRenderingStatistics(
+            bool ready,
+            int loadedDocuments,
+            int recordedGeometryDraws,
+            int recordedExternalGeometryDraws,
+            uint nativePlanCommandCount,
+            ulong nativePlanGeometryBytes,
+            ulong nativePlanFrameBytes,
+            ulong nativePlanAllocations,
+            ulong nativePlanFrees,
+            ulong nativePlanAllocatedBytes,
+            long geometryUploadBytes,
+            long parameterUploadBytes,
+            long parameterCopyBytes,
+            long nativeHeapDomBytes,
+            long nativeHeapStyleBytes,
+            long nativeHeapGeometryBytes,
+            long nativeHeapAtlasBytes,
+            long nativeHeapPlanBytes,
+            long nativeHeapTotalBytes)
         {
             Ready = ready;
             LoadedDocuments = loadedDocuments;
@@ -34,6 +62,12 @@ namespace URUI.Hosting
             GeometryUploadBytes = geometryUploadBytes;
             ParameterUploadBytes = parameterUploadBytes;
             ParameterCopyBytes = parameterCopyBytes;
+            NativeHeapDomBytes = nativeHeapDomBytes;
+            NativeHeapStyleBytes = nativeHeapStyleBytes;
+            NativeHeapGeometryBytes = nativeHeapGeometryBytes;
+            NativeHeapAtlasBytes = nativeHeapAtlasBytes;
+            NativeHeapPlanBytes = nativeHeapPlanBytes;
+            NativeHeapTotalBytes = nativeHeapTotalBytes;
         }
 
         public bool Ready { get; }
@@ -49,5 +83,11 @@ namespace URUI.Hosting
         public long GeometryUploadBytes { get; }
         public long ParameterUploadBytes { get; }
         public long ParameterCopyBytes { get; }
+        public long NativeHeapDomBytes { get; }
+        public long NativeHeapStyleBytes { get; }
+        public long NativeHeapGeometryBytes { get; }
+        public long NativeHeapAtlasBytes { get; }
+        public long NativeHeapPlanBytes { get; }
+        public long NativeHeapTotalBytes { get; }
     }
 }

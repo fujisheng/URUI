@@ -84,7 +84,7 @@ namespace URUI.Effect.Tests
             var source = EffectColorTests.InputTexture();
             var read = new Texture2D(256, 256, TextureFormat.RGBAFloat, false, true);
             var space = QualitySettings.activeColorSpace.ToString();
-            var captureRoot = Environment.GetEnvironmentVariable("URUI_EFFECT_CAPTURE_OUTPUT") ?? Path.GetFullPath(Path.Combine(Application.dataPath, "../../../candidate"));
+            var captureRoot = Environment.GetEnvironmentVariable("URUI_EFFECT_CAPTURE_OUTPUT") ?? Path.Combine(Application.temporaryCachePath, "urui-candidate");
             var output = Path.Combine(captureRoot, space);
             Directory.CreateDirectory(output);
             var report = new CaptureSet { colorSpace = space };
@@ -543,7 +543,7 @@ namespace URUI.Effect.Tests
 
         static void Save(Texture2D texture, string name)
         {
-            var root = Environment.GetEnvironmentVariable("URUI_EFFECT_CAPTURE_OUTPUT") ?? Path.GetFullPath(Path.Combine(Application.dataPath, "../../../candidate"));
+            var root = Environment.GetEnvironmentVariable("URUI_EFFECT_CAPTURE_OUTPUT") ?? Path.Combine(Application.temporaryCachePath, "urui-candidate");
             var output = Path.Combine(root, QualitySettings.activeColorSpace.ToString());
             Directory.CreateDirectory(output);
             File.WriteAllBytes(Path.Combine(output, name), texture.EncodeToPNG());

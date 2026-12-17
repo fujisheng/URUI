@@ -31,7 +31,7 @@ namespace URUI.Internal.Interop
     {
         const string Dll = NativeLibrary.Name;
 
-        internal const int ExpectedBridgeAbiVersion = 14;
+        internal const int ExpectedBridgeAbiVersion = 15;
         internal const int ExpectedRenderPlanVersion = 9;
         internal const int ExpectedCommandProtocolVersion = 3;
         internal const int ExpectedTextureProtocolVersion = 1;
@@ -92,6 +92,9 @@ namespace URUI.Internal.Interop
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern ulong urui_surface_layout_version(ulong surface);
 
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int urui_surface_next_update_delay(ulong surface, out double delay);
+
         // Document stylesheets & recorded command/resource inspection.
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int urui_document_add_stylesheet(ulong surface, ulong documentHandle,
@@ -143,8 +146,31 @@ namespace URUI.Internal.Interop
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int urui_texture_exists(ulong surface, ulong id);
 
+        internal enum NativeTextureFormat
+        {
+            Rgba8 = 0,
+            A8 = 1
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct NativeHeapStats
+        {
+            internal ulong DomBytes;
+            internal ulong StyleBytes;
+            internal ulong GeometryBytes;
+            internal ulong AtlasBytes;
+            internal ulong PlanBytes;
+            internal ulong TotalBytes;
+        }
+
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int urui_get_texture_kind(ulong surface, ulong id);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int urui_get_texture_format(ulong surface, ulong id, out int format);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int urui_get_texture_revision(ulong surface, ulong id, out uint revision);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int urui_get_texture_info(ulong surface, ulong id, out int width, out int height, out int bytes);
@@ -154,6 +180,9 @@ namespace URUI.Internal.Interop
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern unsafe int urui_copy_texture(ulong surface, ulong id, byte* data, int capacity);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int urui_native_heap_stats(ulong surface, out NativeHeapStats stats);
 
         // Element reference handles.
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]

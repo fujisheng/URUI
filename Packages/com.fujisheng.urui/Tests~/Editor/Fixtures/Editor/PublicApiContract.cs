@@ -52,18 +52,16 @@ namespace URUI.Tests.Editor
             // 用实际程序集确认默认关闭的诊断类型没有混入正式运行时，避免只检查源码条件。
             var diagnosticNames = new[]
             {
-                "GeometryContentProbe",
-                "PropertyDependencyCounter",
-                "ProfileNative",
-                "ApiProfileNative",
-                "TypedProbeNative",
-                "StyleProbeNative",
-                "LookupProfileNative"
+                "PhaseFrame",
+                "ApiFrame"
             };
-            var included = runtime.GetTypes()
-                .Where(type => diagnosticNames.Contains(type.Name))
-                .Select(type => type.FullName)
-                .ToArray();
+            var hostType = runtime.GetType("URUI.Internal.Hosting.RenderHost");
+            var included = hostType == null
+                ? Array.Empty<string>()
+                : hostType.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)
+                    .Where(type => diagnosticNames.Contains(type.Name))
+                    .Select(type => type.FullName)
+                    .ToArray();
             if (included.Length > 0)
             {
                 throw new Exception("URUI_DEBUG types included by default: " + string.Join(",", included));

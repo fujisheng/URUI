@@ -2,7 +2,7 @@
 
 **English** | [中文](README_ZH.md)
 
-Version: `0.1.0-preview.1` · Editor-Only Assembly (`URUI.Authoring.Editor`) · Unity Baseline: `6000.3.22f1`
+Version: `0.1.1-preview.1` · Editor-Only Assembly (`URUI.Authoring.Editor`) · Unity Baseline: `6000.3.22f1`
 
 Source-first visual authoring workbench, live Play Mode Inspector, timeline animation editor (`*.urui-sequence.json`), and localhost HTTP v1 Agent Automation API for URUI. Everything stays strictly Editor-only (`includePlatforms: ["Editor"]`) and adds zero runtime bloat to player builds.
 

@@ -1,6 +1,6 @@
 # Installation
 
-Current package version: `com.fujisheng.urui` **`0.8.0-preview.1`**, runtime assembly `URUI.Runtime`. Game code using custom `.asmdef` files should reference `URUI.Runtime` explicitly; `Assembly-CSharp` picks it up automatically. See [API](API.md) for namespaces.
+Current package version: `com.fujisheng.urui` **`0.9.0-preview.1`**, runtime assembly `URUI.Runtime`. Game code using custom `.asmdef` files should reference `URUI.Runtime` explicitly; `Assembly-CSharp` picks it up automatically. See [API](API.md) for namespaces.
 
 ## Install from Disk
 
@@ -13,10 +13,10 @@ For local development in `Packages/manifest.json`, use `"com.fujisheng.urui": "f
 In Unity Package Manager, choose **Install package from git URL** and paste the release URL.
 
 ```text
-https://github.com/fujisheng/URUI.git?path=/Packages/com.fujisheng.urui#v0.8.0-preview.1
+https://github.com/fujisheng/URUI.git?path=/Packages/com.fujisheng.urui#v0.9.0-preview.1
 ```
 
-You can also download the Core `.tgz` and choose **Install package from tarball**. Install Core first, then add the Effect or Authoring tarball if needed. [Release downloads](https://github.com/fujisheng/URUI/releases/tag/v0.8.0-preview.1)
+You can also download the Core `.tgz` and choose **Install package from tarball**. Install Core first, then add the Effect or Authoring tarball if needed. [Release downloads](https://github.com/fujisheng/URUI/releases/tag/v0.9.0-preview.1)
 
 ## Unity Environment Requirements
 
@@ -34,7 +34,7 @@ URP integration is runnable in `SampleProject` (with 3D stage compositing, Rende
 
 ## Native Plugins & Protocol Version
 
-The complete package bundles `Runtime/Plugins` and C++ headers under `Native~`. Current protocol versions are **ABI14 / render-plan9 / element4 / style4 / effect7 / filter3 / animation1** (173 production C exports, `URUI_DEBUG` disabled by default). Build hashes and per-platform symbol verification live in [PLUGINS.json](PLUGINS.json).
+The complete package bundles `Runtime/Plugins` and C++ headers under `Native~`. Current protocol versions are **ABI15 / render-plan9 / element4 / style5 / effect8 / filter4 / animation2** (177 production C exports, `URUI_DEBUG` disabled by default). Build hashes and per-platform symbol verification live in [PLUGINS.json](PLUGINS.json).
 
 Before replacing a loaded native dynamic library in Editor or Player, close the process first, replace the complete matching package/plugin set, and relaunch. Never mix C# scripts from one package release with native libraries from another. macOS ARM64 and x86_64 are shipped as separate single-architecture plugins.
 

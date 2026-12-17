@@ -1,6 +1,6 @@
 # Document & Element API
 
-Matches URUI `0.8.0-preview.1`. This guide covers document lifecycle, element creation, queries, and DOM manipulation patterns; see [Public API Reference](REFERENCE.md) for full type declarations and [Installation](INSTALL.md) / [Quick Start](QUICK_START.md) first.
+Matches URUI `0.9.0-preview.1`. This guide covers document lifecycle, element creation, queries, and DOM manipulation patterns; see [Public API Reference](REFERENCE.md) for full type declarations and [Installation](INSTALL.md) / [Quick Start](QUICK_START.md) first.
 
 ## Namespaces & Entry Points
 
@@ -59,7 +59,7 @@ In Editor pipelines, `URUI.Editor.Compilation.CompiledDocumentCompiler.CompileAn
 
 Use `GetCompiledTemplate(uri)` for document-scoped precompiled templates and inject via `element.SetInnerHtml(template)` (templates cannot cross parent document compiled plans). `CreateCompiledQuerySnapshot(root)` indexes a subtree once so `TryQuery(".class", out result)` / `TryQuery("#id", out result)` run fast; any structural or matching-name mutation invalidates it.
 
-In-page `<template id="RowTemplate">` nodes remain inert until instantiated: query via `document.Q<URUI.Controls.Template>("RowTemplate")` and call `CloneContentTo(destination)` into an empty container in the same document. Native interop uses **ABI14**.
+In-page `<template id="RowTemplate">` nodes remain inert until instantiated: query via `document.Q<URUI.Controls.Template>("RowTemplate")` and call `CloneContentTo(destination)` into an empty container in the same document. Native interop uses **ABI15**.
 
 Reading `HasLayout`, `Layout`, bounds, or computed styles inside an update batch flushes pending geometry, except inside active layout/paint callbacks which read the current callback snapshot to prevent re-entrant layout recursion. Explicit `SynchronizeGeometry()` / `SynchronizeLayout()` run immediately when needed.
 

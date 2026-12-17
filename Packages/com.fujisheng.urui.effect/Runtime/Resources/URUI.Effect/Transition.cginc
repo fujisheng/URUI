@@ -2,7 +2,6 @@
 #ifndef URUI_EFFECT_TRANSITION_INCLUDED
 #define URUI_EFFECT_TRANSITION_INCLUDED
 sampler2D _TransitionTex;
-float UruiTransitionRate() { return frac(_TransitionAutoPlaySpeed * _EffectTime + _TransitionRate * .9999); }
 float UruiTransitionAlpha(float2 local)
 {
     int filter=_TransitionFilter;

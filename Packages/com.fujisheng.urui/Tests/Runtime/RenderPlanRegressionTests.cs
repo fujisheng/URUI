@@ -221,7 +221,7 @@ namespace URUI.Tests
                 RenderTexture.active = target;
                 read.ReadPixels(new Rect(2, 125, 1, 1), 0, 0);
                 read.Apply();
-                var expected = QualitySettings.activeColorSpace == ColorSpace.Linear ? new Color(.25f, .25f, .25f).linear : new Color(.25f, .25f, .25f);
+                var expected = new Color(.25f, .25f, .25f).linear;
                 var color = read.GetPixel(0, 0);
                 Assert.That(color.r, Is.EqualTo(expected.r).Within(3f / 255));
                 Assert.That(color.g, Is.EqualTo(expected.g).Within(3f / 255));
@@ -507,7 +507,7 @@ namespace URUI.Tests
                 read = new Texture2D(1, 1, TextureFormat.RGBA32, false, true);
                 read.ReadPixels(new Rect(12, 115, 1, 1), 0, 0);
                 read.Apply();
-                var expected = QualitySettings.activeColorSpace == ColorSpace.Linear && target.sRGB ? .7354f : .5f;
+                var expected = target.sRGB ? .7354f : .5f;
                 Assert.That(read.GetPixel(0, 0).r, Is.EqualTo(expected).Within(.02f));
             }
             finally

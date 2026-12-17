@@ -45,4 +45,13 @@ namespace URUI
         return RenderManagerAccess::GetMesh(render_manager, *this);
     }
 
+    bool Geometry::MatchesMesh(const Mesh& other) const
+    {
+        if (resource_handle == StableVectorIndex::Invalid || !render_manager)
+        {
+            return false;
+        }
+        return RenderManagerAccess::MatchesMesh(render_manager, *this, other);
+    }
+
 }

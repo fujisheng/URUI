@@ -79,6 +79,10 @@ namespace URUI.Internal.Interop
         internal static extern ulong urui_document_layout_version(ulong surface, ulong owner);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int urui_document_state_versions(ulong surface, ulong owner,
+            out ulong layoutVersion, out ulong syncVersion, out ulong renderVersion);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern unsafe int urui_document_drain_invalidated_elements(ulong surface, ulong owner,
             ulong* output, int capacity, out int total, out int overflow);
 

@@ -72,7 +72,7 @@ namespace URUI.Tests
             Assert.That(actual.g, Is.EqualTo(expected.g).Within(2f / 255));
             Assert.That(actual.b, Is.EqualTo(expected.b).Within(2f / 255));
         }
-        static Color Css(Color encoded) => QualitySettings.activeColorSpace == ColorSpace.Linear ? encoded.linear : encoded;
+        static Color Css(Color encoded) => encoded.linear;
         [UnityTest]
         public IEnumerator LoadedDocumentsKeepRenderingAfterMainCameraIsReplaced()
         {
@@ -137,8 +137,7 @@ namespace URUI.Tests
             yield return null;
             Color SceneColor(byte r, byte g, byte b)
             {
-                var encoded = new Color(r / 255f, g / 255f, b / 255f);
-                return QualitySettings.activeColorSpace == ColorSpace.Linear ? encoded.linear : encoded;
+                return new Color(r / 255f, g / 255f, b / 255f).linear;
             }
             var background = SceneColor(51, 85, 119);
             Rgb(Pixel(5, 5), background);

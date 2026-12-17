@@ -1,4 +1,5 @@
 #include "ElementBackgroundBorder.h"
+#include "ElementEffects.h"
 #include "../../Include/URUI/Core/Element.h"
 #include "../../Include/URUI/Core/MeshUtilities.h"
 #include "../../Include/URUI/Core/Profiling.h"
@@ -39,6 +40,10 @@ namespace URUI
             }
             DrawParameters parameters;
             parameters.tint = URUI::Graphics::Tint(*element, color).ToPremultiplied();
+            if (ElementEffects::CanFoldOpacity(element))
+            {
+                parameters.opacity = element->GetComputedValues().opacity();
+            }
             if (!parameters.tint.alpha)
             {
                 return;

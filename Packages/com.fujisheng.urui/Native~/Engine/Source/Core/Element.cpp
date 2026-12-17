@@ -779,6 +779,10 @@ namespace URUI
 
             OnResize();
             rounded_main_padding_size_dirty = true;
+            if (auto* doc = GetOwnerDocument())
+            {
+                doc->BumpSyncVersion();
+            }
             meta->background_border.DirtyBackground();
             meta->background_border.DirtyBorder();
             meta->effects.DirtyEffectsData();
@@ -2598,6 +2602,10 @@ namespace URUI
                     // local stacking context.
                     stacking_context.clear();
                     stacking_context_dirty = local_stacking_context;
+                    if (auto* doc = GetOwnerDocument())
+                    {
+                        doc->BumpSyncVersion();
+                    }
                 }
 
                 // When our z-index or local stacking context changes, then we must dirty our parent stacking context so we are re-indexed.
@@ -2980,6 +2988,10 @@ namespace URUI
         {
             context->DirtyNativeRendering();
         }
+        if (auto* doc = GetOwnerDocument())
+        {
+            doc->BumpRenderVersion();
+        }
     }
 
     void Element::SetEffectState(bool capture_required, bool input_disabled)
@@ -3292,6 +3304,10 @@ namespace URUI
     catch (...)
     {
         stacking_context_dirty = true;
+        if (auto* doc = GetOwnerDocument())
+        {
+            doc->BumpSyncVersion();
+        }
         throw;
     }
 
@@ -3440,6 +3456,10 @@ namespace URUI
         if (Element* stacking_context_parent = ClosestStackingContextContainer())
         {
             stacking_context_parent->stacking_context_dirty = true;
+        }
+        if (auto* doc = GetOwnerDocument())
+        {
+            doc->BumpSyncVersion();
         }
     }
 
@@ -4078,6 +4098,19 @@ namespace URUI
     // 复用绘制遍历的顺序更新几何，不执行effects、OnRender或GPU资源准备。
     void Element::SynchronizeGeometry()
     {
+        ElementDocument* idle_doc = nullptr;
+        if (ElementDocument* owner_doc = GetOwnerDocument())
+        {
+            if (static_cast<Element*>(owner_doc) == this)
+            {
+                idle_doc = owner_doc;
+            }
+        }
+        if (idle_doc && !absolute_offset_dirty && !rounded_main_padding_size_dirty && !stacking_context_dirty &&
+            !dirty_perspective && !dirty_transform && idle_doc->CanSkipSynchronizeGeometry())
+        {
+            return;
+        }
         UpdateAbsoluteOffsetAndRenderBoxData();
         if (stacking_context_dirty)
         {
@@ -4087,6 +4120,10 @@ namespace URUI
         for (Element* child : stacking_context)
         {
             child->SynchronizeGeometry();
+        }
+        if (idle_doc)
+        {
+            idle_doc->MarkSynchronizeGeometryComplete();
         }
     }
 

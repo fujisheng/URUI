@@ -75,6 +75,16 @@ namespace URUI
         /// @param[in] source_dimensions The dimensions, in pixels, of the source data.
         /// @return An application-specified handle identifying the texture, or zero if it could not be generated.
         virtual TextureHandle GenerateTexture(Span<const byte> source, Vector2i source_dimensions) = 0;
+        /// Updates an existing generated texture's pixels in place, keeping its TextureHandle intact.
+        virtual bool UpdateTexture(TextureHandle /*texture*/, Span<const byte> /*source*/, Vector2i /*source_dimensions*/)
+        {
+            return false;
+        }
+        /// Indicates whether the renderer retains compiled GPU/bridge geometry so RenderManager may free source CPU mesh copies.
+        virtual bool ReleasesSourceMeshAfterCompile() const
+        {
+            return false;
+        }
         /// Called by URUI when a loaded or generated texture is no longer required.
         /// @param[in] texture The texture handle to release.
         virtual void ReleaseTexture(TextureHandle texture) = 0;

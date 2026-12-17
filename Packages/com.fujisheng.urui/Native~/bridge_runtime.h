@@ -104,6 +104,8 @@ namespace URUI::Bridge
         bool borrowed = false;
         bool resolved = false;
         bool scoped = false;
+        uint8_t format = URUI_TEXTURE_FORMAT_RGBA8;
+        uint32_t revision = 1;
         size_t aliases = 0;
         size_t loads = 0;
         URUI::TextureHandle renderHandle = 0;
@@ -233,6 +235,12 @@ namespace URUI::Bridge
         URUI::TextureHandle LoadTexture(URUI::Vector2i& dims, const URUI::String& source,
                                         const URUI::SharedPtr<URUI::ResourceContext>& resources = {}) override;
         URUI::TextureHandle GenerateTexture(URUI::Span<const URUI::byte> pixels, URUI::Vector2i dims) override;
+        bool UpdateTexture(URUI::TextureHandle texture, URUI::Span<const URUI::byte> pixels,
+                           URUI::Vector2i dims) override;
+        bool ReleasesSourceMeshAfterCompile() const noexcept override
+        {
+            return true;
+        }
         void ReleaseTexture(URUI::TextureHandle id) override;
         void EnableClipMask(bool enable) override;
         void RenderToClipMask(URUI::ClipMaskOperation op, URUI::CompiledGeometryHandle g, URUI::Vector2f t) override;

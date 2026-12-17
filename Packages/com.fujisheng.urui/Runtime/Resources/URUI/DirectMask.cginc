@@ -15,10 +15,12 @@ float UruiSampleMaskAlpha(float2 uv, int sampling)
     }
     if (borrowed > 2.5)
     {
-        bool flipV = borrowed > 3.5;
+        bool flipV = borrowed > 3.5 && borrowed < 5.5;
+        bool readRed = borrowed > 5.5;
         if (sampling == 0)
         {
-            return _UruiMaskTexture.SampleLevel(sampler_UruiMaskTexture, flipV ? float2(uv.x, 1.0 - uv.y) : uv, 0).a;
+            float4 s = _UruiMaskTexture.SampleLevel(sampler_UruiMaskTexture, flipV ? float2(uv.x, 1.0 - uv.y) : uv, 0);
+            return readRed ? s.r : s.a;
         }
         float u = (sampling & 1) != 0 ? frac(uv.x) : saturate(uv.x);
         float v = (sampling & 2) != 0 ? frac(uv.y) : saturate(uv.y);
@@ -27,16 +29,18 @@ float UruiSampleMaskAlpha(float2 uv, int sampling)
         bool interiorY = (sampling & 2) == 0 || (v >= halfTexel.y && v <= 1.0 - halfTexel.y);
         if (interiorX && interiorY)
         {
-            return _UruiMaskTexture.SampleLevel(sampler_UruiMaskTexture, flipV ? float2(u, 1.0 - v) : float2(u, v), 0).a;
+            float4 s = _UruiMaskTexture.SampleLevel(sampler_UruiMaskTexture, flipV ? float2(u, 1.0 - v) : float2(u, v), 0);
+            return readRed ? s.r : s.a;
         }
     }
     int x0, x1, y0, y1;
     float fx, fy;
     UruiBilinearTexelCoords(_UruiMaskSource.xy, borrowed, uv, sampling, x0, x1, y0, y1, fx, fy);
-    float a00 = _UruiMaskTexture.Load(int3(x0, y0, 0)).a;
-    float a10 = _UruiMaskTexture.Load(int3(x1, y0, 0)).a;
-    float a01 = _UruiMaskTexture.Load(int3(x0, y1, 0)).a;
-    float a11 = _UruiMaskTexture.Load(int3(x1, y1, 0)).a;
+    bool loadRed = borrowed > 5.5;
+    float a00 = loadRed ? _UruiMaskTexture.Load(int3(x0, y0, 0)).r : _UruiMaskTexture.Load(int3(x0, y0, 0)).a;
+    float a10 = loadRed ? _UruiMaskTexture.Load(int3(x1, y0, 0)).r : _UruiMaskTexture.Load(int3(x1, y0, 0)).a;
+    float a01 = loadRed ? _UruiMaskTexture.Load(int3(x0, y1, 0)).r : _UruiMaskTexture.Load(int3(x0, y1, 0)).a;
+    float a11 = loadRed ? _UruiMaskTexture.Load(int3(x1, y1, 0)).r : _UruiMaskTexture.Load(int3(x1, y1, 0)).a;
     return lerp(lerp(a00, a10, fx), lerp(a01, a11, fx), fy);
 }
 
@@ -67,10 +71,5 @@ float UruiDirectMaskAtWindow(float2 window, float offset)
         alpha = (flags & 4) != 0 ? 1 : UruiSampleMaskAlpha(uv, flags & 3);
     }
     return alpha * v.w * coverage;
-}
-
-float UruiDirectMask(float3 pixel, float offset)
-{
-    return UruiDirectMaskAtWindow(pixel.xy / pixel.z, offset);
 }
 #endif

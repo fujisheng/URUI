@@ -1,7 +1,6 @@
 """Run Authoring checks in an isolated Unity project, never the user's game."""
 import argparse
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -9,8 +8,6 @@ import uuid
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--project', type=Path)
-parser.add_argument('--unity', type=Path)
-parser.add_argument('--unity-version', default='6000.3.22f1')
 parser.add_argument('--without-effect', action='store_true')
 parser.add_argument('--method', default='URUI.Authoring.Tests.AuthoringValidation.Run')
 parser.add_argument('--interactive', action='store_true')
@@ -42,7 +39,7 @@ if args.regression_platform:
 (project / 'Packages/manifest.json').write_text(json.dumps(manifest, indent=2))
 settings = project / 'ProjectSettings'
 settings.mkdir(exist_ok=True)
-(settings / 'ProjectVersion.txt').write_text(f'm_EditorVersion: {args.unity_version}\n')
+shutil.copy2(repo.parent / 'Client/ProjectSettings/ProjectVersion.txt', settings / 'ProjectVersion.txt')
 fixtures = project / 'Assets/Editor/URUIAuthoringChecks'
 fixtures.mkdir(parents=True, exist_ok=True)
 for source in (repo / 'Packages/com.fujisheng.urui.authoring/Tests~/Editor').glob('*.cs'):
@@ -65,7 +62,7 @@ if args.regression_platform and not args.without_effect:
                            ('white.png', 'white.png'), ('input.png', 'input.png'), ('pattern.png', 'pattern.png'), ('gradient-lut.png', 'gradient-lut.png')]:
         for suffix in ('', '.meta'):
             shutil.copy2(gallery / (source + suffix), resources / (target + suffix))
-unity = str(args.unity or os.environ.get('URUI_UNITY') or f'/Applications/Unity/Hub/Editor/{args.unity_version}/Unity.app/Contents/MacOS/Unity')
+unity = '/Applications/Unity/Hub/Editor/6000.3.22f1/Unity.app/Contents/MacOS/Unity'
 log = project / 'authoring-editor.log'
 cmd = [unity] + ([] if args.interactive else ['-batchmode']) + ['-projectPath', str(project), '-logFile', str(log)]
 if args.regression_platform:

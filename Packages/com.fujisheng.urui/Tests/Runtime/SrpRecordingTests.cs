@@ -132,7 +132,7 @@ namespace URUI.Tests
         [UnityTest]
         public IEnumerator SubmissionUsesActualTargetInformationAndUnknownIdentifiersRemainConservative()
         {
-            if (QualitySettings.activeColorSpace != ColorSpace.Linear || SystemInfo.graphicsDeviceType != GraphicsDeviceType.Metal)
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Metal)
             {
                 Assert.Ignore("验证Metal颜色附件路径的目标信息。");
             }

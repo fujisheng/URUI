@@ -50,7 +50,7 @@ namespace URUI.Tests
                 for (var i = 0; i < width; i++)
                 {
                     var color = (Color)colors[i];
-                    var expected = QualitySettings.activeColorSpace == ColorSpace.Linear ? color.linear : color;
+                    var expected = color.linear;
                     var error = Mathf.Max(Mathf.Abs(actual[i].r - expected.r),
                         Mathf.Abs(actual[i].g - expected.g), Mathf.Abs(actual[i].b - expected.b));
                     maximumError = Mathf.Max(maximumError, error);

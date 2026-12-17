@@ -12,7 +12,7 @@ namespace URUI.Tests.Editor
 {
     public sealed class EditorPreviewRetirementTests
     {
-        const string Html = "<!DOCTYPE html><html><head><style>body{margin:0;width:321px;height:211px;background-color:#507080;}div{width:173px;height:97px;background-color:#e83428;opacity:.5;}</style></head><body><div></div></body></html>";
+        const string Html = "<!DOCTYPE html><html><head><style>body{margin:0;width:321px;height:211px;background-color:#507080;}.layer{width:173px;height:97px;opacity:.5;}.a,.b{width:100%;height:48px;}.a{background-color:#e83428;}.b{background-color:#28a8e8;}</style></head><body><div class='layer'><div class='a'></div><div class='b'></div></div></body></html>";
         [TestCase(1)]
         [TestCase(8)]
         public void DisposeRetiresSubmittedTargetsBeforeTheNextEditorUpdate(int frames)

@@ -1183,6 +1183,36 @@ extern "C"
         return document ? document->GetLayoutVersion() : 0;
     }
 
+    int urui_document_state_versions(URUISurfaceHandle surfaceHandle, URUIDocumentHandle owner,
+                                     uint64_t* out_layout_version, uint64_t* out_sync_version,
+                                     uint64_t* out_render_version)
+    {
+        SurfaceContext* surface = nullptr;
+        const int status = LookupSurface(surfaceHandle, surface, true, false);
+        if (status != URUI_OK)
+        {
+            return status;
+        }
+        auto* document = ResolveDocument(*surface, owner);
+        if (!document)
+        {
+            return URUI_ABSENT;
+        }
+        if (out_layout_version)
+        {
+            *out_layout_version = document->GetLayoutVersion();
+        }
+        if (out_sync_version)
+        {
+            *out_sync_version = document->GetSyncVersion();
+        }
+        if (out_render_version)
+        {
+            *out_render_version = document->GetRenderVersion();
+        }
+        return URUI_OK;
+    }
+
     int urui_document_drain_invalidated_elements(URUISurfaceHandle surfaceHandle, URUIDocumentHandle owner,
                                                  uint64_t* out, int capacity, int* out_total, int* out_overflow)
     {

@@ -31,6 +31,7 @@ namespace URUI
 
         void InstanceEffects();
         bool IsDirectImage();
+        static bool CanFoldOpacity(Element* element);
 
         void RenderEffects(RenderStage render_stage);
 
@@ -78,6 +79,7 @@ namespace URUI
         bool direct_image = false;
         bool direct_image_initialized = false;
         bool direct_image_capture = false;
+        bool opacity_folded = false;
         uint64_t direct_image_revision = 0;
 
         // If set, a full reload is necessary.

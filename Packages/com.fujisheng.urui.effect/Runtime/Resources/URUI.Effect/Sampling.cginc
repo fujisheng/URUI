@@ -12,14 +12,15 @@ float UruiSampleAlphaClampedFast(float2 uv, float4 bounds, bool fullTexture, flo
         if (uv.x < bounds.x || uv.x > bounds.z || uv.y < bounds.y || uv.y > bounds.w) return 0;
         float2 suv = fullTexture ? uv : clamp(uv, clampMin, clampMax);
         if (flipY) suv.y = 1.0 - suv.y;
-        return slotZero ? tex2Dlod(_MainTex, float4(suv, 0, 0)).a : UruiImageSampleLevel(suv, _UiTextureSlot).a;
+        float4 tap = slotZero ? tex2Dlod(_MainTex, float4(suv, 0, 0)) : UruiImageSampleLevel(suv, _UiTextureSlot);
+        return _InputMonochromeR8 > 0.5 ? tap.r : tap.a;
     }
     // Keep implicit-derivative texture fetches outside divergent branches so 2x2 pixel quad gradients remain uniform.
     float mask = (uv.x >= bounds.x && uv.x <= bounds.z && uv.y >= bounds.y && uv.y <= bounds.w) ? 1.0 : 0.0;
     float2 suv = fullTexture ? uv : clamp(uv, clampMin, clampMax);
     if (flipY) suv.y = 1.0 - suv.y;
-    float a = slotZero ? tex2D(_MainTex, suv).a : UruiImageSample(suv, _UiTextureSlot).a;
-    return a * mask;
+    float4 tap = slotZero ? tex2D(_MainTex, suv) : UruiImageSample(suv, _UiTextureSlot);
+    return (_InputMonochromeR8 > 0.5 ? tap.r : tap.a) * mask;
 }
 float4 UruiSamplingBase(float2 uv, float intensity, bool hasOriginal, float4 original)
 {
@@ -43,8 +44,9 @@ float4 UruiSamplingBase(float2 uv, float intensity, bool hasOriginal, float4 ori
         float2 clampMax = max(bounds.zw - _SourceTexel.xy * 0.5, center);
         bool flipY = _InputBottomLeft > 0.5;
         bool implicitLod = fullTexture && _InputCaptured < 0.5;
-        bool premultiply = _InputPremultiplied < 0.5;
-        bool linearize = !premultiply && _InputCaptured < 0.5;
+        bool monoR8 = _InputMonochromeR8 > 0.5;
+        bool premultiply = !monoR8 && _InputPremultiplied < 0.5;
+        bool linearize = !monoR8 && !premultiply && _InputCaptured < 0.5 && _InputPrelinearized < 0.5;
         bool slotZero = _UiTextureSlot < 0.5;
         float4 color = 0; float sum = 0; float2 delta = UruiSamplingTexel() * (intensity * 2.0);
         const float halfSize = float(size / 2);
@@ -64,7 +66,8 @@ float4 UruiSamplingBase(float2 uv, float intensity, bool hasOriginal, float4 ori
                     float cv = fullTexture ? v : clamp(v, clampMin.y, clampMax.y);
                     float2 sampleUv = float2(cu, flipY ? 1.0 - cv : cv);
                     float4 tap = slotZero ? tex2Dlod(_MainTex, float4(sampleUv, 0, 0)) : UruiImageSampleLevel(sampleUv, _UiTextureSlot);
-                    if (premultiply) { tap.rgb *= tap.a; }
+                    if (monoR8) { tap = float4(tap.r, tap.r, tap.r, tap.r); }
+                    else if (premultiply) { tap.rgb *= tap.a; }
                     else if (linearize) { tap = UruiLinearizePremultipliedColor(tap); }
                     color += tap * weight; sum += weight;
                 }
@@ -82,7 +85,8 @@ float4 UruiSamplingBase(float2 uv, float intensity, bool hasOriginal, float4 ori
                     float weight = wx * weights[y] * ((v >= bounds.y && v <= bounds.w) ? 1.0 : 0.0);
                     float2 sampleUv = float2(u, flipY ? 1.0 - v : v);
                     float4 tap = slotZero ? tex2D(_MainTex, sampleUv) : UruiImageSample(sampleUv, _UiTextureSlot);
-                    if (premultiply) { tap.rgb *= tap.a; }
+                    if (monoR8) { tap = float4(tap.r, tap.r, tap.r, tap.r); }
+                    else if (premultiply) { tap.rgb *= tap.a; }
                     else if (linearize) { tap = UruiLinearizePremultipliedColor(tap); }
                     color += tap * weight; sum += weight;
                 }

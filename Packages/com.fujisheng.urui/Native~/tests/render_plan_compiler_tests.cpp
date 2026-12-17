@@ -2282,5 +2282,123 @@ int main()
         assert(region.Compile(input.lease, resources, Resolve, plan) == -1 && !plan.lease);
         assert(region.Release(input.lease) == 1);
     }
+    // URUI_PLAN_IMAGE_STATIC: 4-compile stability hysteresis caches static image programs and ignores double-compile per-frame alternation.
+    {
+        Session staticPlan;
+        staticPlan.Viewport(256, 256);
+        URUICommand draw{};
+        draw.geometry = 1;
+        URUILayerCommand layers[3]{};
+        layers[0].kind = 1;
+        layers[0].target = 1;
+        layers[1].kind = 4;
+        layers[1].source = 1;
+        layers[1].command_index = 1;
+        layers[2].kind = 2;
+        layers[2].source = 1;
+        layers[2].command_index = 1;
+        const URUIPaintCommand paint{31, 51, 0, 1};
+        URUIPlanLayerBinding layerBind{};
+        uint64_t cachedVersion = 0;
+        const float seq[13] = {1.f, 1.f, 1.f, 1.f, 1.f, 99.f, 99.f, 1.f, 1.f, 2.f, 2.f, 1.f, 1.f};
+        for (int frame = 0; frame < 13; ++frame)
+        {
+            const float paramVal = seq[frame];
+            URUIPlanBindings res{};
+            URUIPlanPreparePacket prep{};
+            assert(staticPlan.Begin(401, &draw, &identity, 1, &paint, 1, layers, 3, input) == 1);
+            assert(staticPlan.Resolve(input.lease, nullptr, Resolve, prep, &res) == 1 && !prep.ready);
+            const auto& req = prep.requests[0];
+            assert(staticPlan.SetImageProgram(
+                       input.lease, req.request, 81, 2,
+                       [&](const URUIPlanPrepareRequest&, float* values, uint32_t)
+                       {
+                           std::fill_n(values, 8, 0.f);
+                           values[4] = paramVal;
+                           return 1;
+                       },
+                       0) == 1);
+            URUIPlanFeedback reply{};
+            reply.request = req.request;
+            reply.kind = req.kind;
+            reply.ink[2] = reply.ink[3] = 8.f;
+            reply.capabilities = URUI_PLAN_IMAGE_LOCAL | URUI_PLAN_IMAGE_STATIC;
+            assert(staticPlan.Resolve(input.lease, &reply, Resolve, prep) == 1 && prep.ready);
+            assert(prep.region_count == 1 && prep.regions[0].layer == 1);
+            const bool isCacheable = (prep.regions[0].flags & URUI_PLAN_LAYER_REGION_CACHEABLE) != 0;
+            if (isCacheable && cachedVersion == prep.regions[0].version)
+            {
+                layerBind = {1, cachedVersion, 1};
+                res.layer_bindings = &layerBind;
+                res.layer_binding_count = 1;
+            }
+            assert(staticPlan.Compile(input.lease, res, Resolve, plan) == 1);
+            const bool skippedWrite = (plan.operations[0].reason & URUI_PLAN_LAYER_SKIP_CACHE_WRITE) != 0;
+            if (frame <= 2)
+            {
+                assert(!isCacheable && !skippedWrite);
+                cachedVersion = 0;
+            }
+            else if (frame == 3)
+            {
+                assert(isCacheable && !skippedWrite);
+                cachedVersion = prep.regions[0].version;
+            }
+            else if (frame == 4)
+            {
+                assert(isCacheable && skippedWrite);
+            }
+            else
+            {
+                assert(!isCacheable && !skippedWrite);
+                cachedVersion = 0;
+            }
+            assert(staticPlan.Release(plan.lease) == 1 && staticPlan.Release(input.lease) == 1);
+        }
+    }
+    // URUI_PLAN_REASON_ALL_UNIFORM_COLOR: set on COMPLETE_GEOMETRY iff every draw in batch has uniform vertex color.
+    {
+        static const URUIVertex uniformQuad[] = {{0, 0, 0, 0, 128, 64, 32, 255},
+                                                {8, 0, 1, 0, 128, 64, 32, 255},
+                                                {8, 8, 1, 1, 128, 64, 32, 255},
+                                                {0, 8, 0, 1, 128, 64, 32, 255}};
+        static const URUIVertex variedQuad[] = {{0, 0, 0, 0, 255, 0, 0, 255},
+                                               {8, 0, 1, 0, 0, 0, 255, 255},
+                                               {8, 8, 1, 1, 0, 255, 0, 255},
+                                               {0, 8, 0, 1, 255, 255, 255, 255}};
+        auto resolveMixed = [&](uint64_t id) -> GeometrySource
+        {
+            if (id == 1)
+            {
+                return GeometrySource{uniformQuad, 4, triangles, 6};
+            }
+            if (id == 2)
+            {
+                return GeometrySource{variedQuad, 4, triangles, 6};
+            }
+            return {};
+        };
+        Session colorPlan;
+        colorPlan.Viewport(256, 256);
+        URUICommand draws[2]{};
+        draws[0].geometry = 1;
+        draws[1].geometry = 1;
+        draws[1].tx = 16.f;
+        std::array<float, 16> mats[2] = {identity, identity};
+        assert(colorPlan.Begin(501, draws, mats, 2, nullptr, 0, nullptr, 0, input) == 1);
+        assert(colorPlan.Compile(input.lease, bindings, resolveMixed, plan) == 1);
+        assert(plan.operation_count == 1);
+        assert((plan.operations[0].reason & URUI_PLAN_REASON_COMPLETE_GEOMETRY) != 0);
+        assert((plan.operations[0].reason & URUI_PLAN_REASON_ALL_UNIFORM_COLOR) != 0);
+        assert(colorPlan.Release(plan.lease) == 1 && colorPlan.Release(input.lease) == 1);
+
+        draws[1].geometry = 2;
+        assert(colorPlan.Begin(502, draws, mats, 2, nullptr, 0, nullptr, 0, input) == 1);
+        assert(colorPlan.Compile(input.lease, bindings, resolveMixed, plan) == 1);
+        assert(plan.operation_count == 1);
+        assert((plan.operations[0].reason & URUI_PLAN_REASON_COMPLETE_GEOMETRY) != 0);
+        assert((plan.operations[0].reason & URUI_PLAN_REASON_ALL_UNIFORM_COLOR) == 0);
+        assert(colorPlan.Release(plan.lease) == 1 && colorPlan.Release(input.lease) == 1);
+    }
     std::cout << "render plan compiler contracts passed\n";
 }

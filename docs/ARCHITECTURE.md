@@ -20,7 +20,7 @@ URUI separates **authoring representation (HTML/CSS)**, **native layout & render
 | - RenderHost (GPU batch)  |  +------------------------------------+
 +---------------------------+
              |
-             v (P/Invoke C ABI14 / 173 exports / __Internal iOS+WebGL)
+             v (P/Invoke C ABI15 / 177 exports / __Internal iOS+WebGL)
 +-------------------------------------------------------------------+
 | URUIBridge Native C++ Engine                                       |
 | - Embedded RmlUi + Yoga-style Flexbox & CSS cascade               |
@@ -46,7 +46,7 @@ URUI separates **authoring representation (HTML/CSS)**, **native layout & render
 
 ### 2. Native Contract Versions
 Currently verified across all 7 shipped binary platforms (`PLUGINS.json`):
-- **Bridge ABI**: `14` (`173` production C exports with `urui_` prefix)
+- **Bridge ABI**: `15` (`177` production C exports with `urui_` prefix)
 - **Render Plan Protocol**: `9` (`render-plan9`)
 - **Element State Protocol**: `4` (`element4`)
 - **Texture Borrow Protocol**: `v1` (zero-copy `Texture2D` metadata referencing)

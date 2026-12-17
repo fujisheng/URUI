@@ -18,10 +18,9 @@ repo = Path(__file__).resolve().parents[1]
 native = repo / "Packages/com.fujisheng.urui/Native~"
 output = (args.output or repo.parent / "Artifacts/ElementRuntime/Native").resolve()
 output.mkdir(parents=True, exist_ok=True)
-engine = Path(os.environ.get("URUI_UNITY_PLAYBACK_ENGINES", "/Applications/Unity/Hub/Editor/6000.3.22f1/Unity.app/Contents/PlaybackEngines"))
-cmake = os.environ.get("URUI_CMAKE") or shutil.which("cmake") or str(engine / "AndroidPlayer/SDK/cmake/3.22.1/bin/cmake")
-em = Path(os.environ.get("URUI_EMSCRIPTEN_ROOT", str(engine / "WebGLSupport/BuildTools/Emscripten")))
-ndk = Path(os.environ.get("ANDROID_NDK_ROOT", str(engine / "AndroidPlayer/NDK")))
+engine = Path("/Applications/Unity/Hub/Editor/6000.3.22f1/Unity.app/Contents/PlaybackEngines")
+cmake = engine / "AndroidPlayer/SDK/cmake/3.22.1/bin/cmake"
+em = Path("/Volumes/FData/MacStorage/Applications/Unity/6000.3.22f1/PlaybackEngines/WebGLSupport/BuildTools/Emscripten")
 zig_command = os.environ.get("URUI_ZIG") or shutil.which("zig")
 if not zig_command or not Path(zig_command).is_file():
     raise RuntimeError("Set URUI_ZIG to an installed Zig executable, or put zig on PATH.")
@@ -61,7 +60,7 @@ expected_exports = set(re.findall(r"URUI_API\s+[^;{]+?\b(urui_\w+)\s*\(",
 
 
 def check_exports(platform, binary):
-    llvm = ndk / "toolchains/llvm/prebuilt/darwin-x86_64/bin"
+    llvm = engine / "AndroidPlayer/NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin"
     if platform == "windows-x86_64":
         command = [str(llvm / "llvm-readobj"), "--coff-exports", str(binary)]
         raw = subprocess.check_output(command, text=True)
@@ -94,7 +93,7 @@ def build(platform):
     before = source_hash()
     directory = output / platform
     env = os.environ.copy()
-    env.update(URUI_CMAKE=str(cmake), URUI_DEBUG="OFF", ANDROID_NDK_ROOT=str(ndk),
+    env.update(URUI_CMAKE=str(cmake), URUI_DEBUG="OFF", ANDROID_NDK_ROOT=str(engine / "AndroidPlayer/NDK"),
                URUI_ZIG=str(zig), DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer",
                EMSCRIPTEN=str(em / "emscripten"), EM_CONFIG=str(em / ".emscripten"), EMCC_SKIP_SANITY_CHECK="1")
     log = output / (platform + ".log")
@@ -107,7 +106,7 @@ def build(platform):
     if status == 0:
         try:
             if platform.startswith("android"):
-                strip = ndk / "toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip"
+                strip = engine / "AndroidPlayer/NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip"
                 subprocess.run([str(strip), "--strip-debug", str(binary)], check=True)
             exports = check_exports(platform, binary)
             row.update(bytes=binary.stat().st_size, sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),

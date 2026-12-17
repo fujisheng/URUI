@@ -10,7 +10,7 @@ Topic regression fixtures (`Hello URUI`, `Element Playground`, `Runtime Controls
 
 ## Topic API & Control Checks
 
-1. Install `com.fujisheng.urui` from disk in an isolated test project (`com.unity.modules.imageconversion: 1.0.0` enabled for PNG captures) with matching ABI14 native binaries.
+1. Install `com.fujisheng.urui` from disk in an isolated test project (`com.unity.modules.imageconversion: 1.0.0` enabled for PNG captures) with matching ABI15 native binaries.
 2. Copy `Fixtures/AcceptanceDocuments.cs` and target runtime fixtures to `Assets/URUIEditorChecks`.
 3. Copy matching Editor fixtures into `Assets/URUIEditorChecks/Editor` (avoiding fixtures referencing unimported samples).
 4. Invoke headless checks outputting reports to `Evidence/`:

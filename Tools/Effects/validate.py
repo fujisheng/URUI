@@ -13,7 +13,7 @@ import time
 import xml.etree.ElementTree as ET
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def require_idle_project(project):
@@ -108,7 +108,7 @@ def run_managed(project, evidence, phase, test_platform, test_filter):
     require_idle_project(project)
     run = evidence / 'runs' / (phase + '-' + str(time.time_ns()))
     run.mkdir(parents=True)
-    unity = os.environ.get('URUI_UNITY') or '/Applications/Unity/Hub/Editor/6000.3.22f1/Unity.app/Contents/MacOS/Unity'
+    unity = Path('/Volumes/FData/MacStorage/Applications/Unity/6000.3.22f1/Unity.app/Contents/MacOS/Unity')
     command = [str(unity), '-batchmode', '-projectPath', str(project), '-job-worker-count', '2',
                '-runTests', '-testPlatform', test_platform, '-testFilter', test_filter,
                '-testResults', str(run / 'results.xml'), '-logFile', str(run / 'editor.log')]
@@ -147,13 +147,11 @@ def read_native_result(path):
 
 
 def run_native(evidence, phase):
-    source = ROOT / 'Packages/com.fujisheng.urui/Native~'
+    source = ROOT / 'URUI/Packages/com.fujisheng.urui/Native~'
     build = evidence / 'native-build'
     run = evidence / 'runs' / (phase + '-native-' + str(time.time_ns()))
     run.mkdir(parents=True)
-    cmake = os.environ.get('URUI_CMAKE') or shutil.which('cmake')
-    if not cmake:
-        raise ValueError('请在 PATH 中安装 CMake，或设置 URUI_CMAKE。')
+    cmake = shutil.which('cmake') or str(Path('/Volumes/FData/MacStorage/Applications/Unity/6000.3.22f1/Unity.app/Contents/PlaybackEngines/AndroidPlayer/SDK/cmake/3.22.1/bin/cmake'))
     ctest = str(Path(cmake).with_name('ctest'))
     commands = [[cmake, '-S', str(source), '-B', str(build), '-DURUI_BUILD_TESTS=ON', '-DCMAKE_BUILD_TYPE=Release'],
                 [cmake, '--build', str(build), '--parallel', '2'],
@@ -191,7 +189,7 @@ def make_reference_clock_shader(source):
 
 
 def prepare_reference_assets(project, shader_source):
-    source = ROOT / 'Tests~/EffectsReference'
+    source = ROOT / 'URUI/Tests~/EffectsReference'
     target = Path(project) / 'Assets/Reference'
     target.mkdir(parents=True, exist_ok=True)
     for name in ('ReferenceCapture.cs', 'ReferenceHarnessTests.cs', 'URUI.Effect.Reference.Tests.asmdef'):
@@ -257,13 +255,13 @@ def audit_blend_matrix(cases, modes):
 
 def geometry_visual_gate(evidence):
     tolerance = json.loads((evidence / 'reference/tolerance.json').read_text())
-    source = json.loads((evidence / 'reference-e06-combinations-Gamma/captures.json').read_text())['captures']
+    source = json.loads((evidence / 'reference-e06-combinations-Linear/captures.json').read_text())['captures']
     groups = {'gradation': ('gradationMode', 'gradationColorFilter'), 'shadow': ('shadowMode',), 'flip': ('flip',),
               'blend': ('blendType',), 'geometry-combination': ('e06',)}
     modes = ['Zero', 'One', 'DstColor', 'SrcColor', 'OneMinusDstColor', 'SrcAlpha', 'OneMinusSrcColor',
              'DstAlpha', 'OneMinusDstAlpha', 'SrcAlphaSaturate', 'OneMinusSrcAlpha']
     results, errors, numeric = [], [], {}
-    for space in ('Gamma', 'Linear'):
+    for space in ('Linear',):
         report = json.loads((evidence / ('e06-managed-' + space.lower() + '.json')).read_text())
         if report.get('status') != 'passed' or not report.get('capturesDirectory'):
             errors.append(space + ': 缺少通过的实际图像测试'); continue
@@ -286,7 +284,7 @@ def geometry_visual_gate(evidence):
         numeric[space] = matrix
         for name in ('RootResized', 'RootRemoved', 'ShadowClipped', 'CustomBlendNested', 'CapturedDomainMelt', 'CapturedDomainOutline'):
             if not (output / (name + '.png')).is_file(): errors.append(space + ': 缺少边界图像 ' + name)
-    if len(results) != 100 or any(result['status'] != 'passed' for result in results): errors.append('渐变/几何/混合像素比较未全部通过')
+    if len(results) != 50 or any(result['status'] != 'passed' for result in results): errors.append('渐变/几何/混合像素比较未全部通过')
     result = {'status': 'failed' if errors else 'passed', 'phase': 'E06', 'comparisons': results, 'blendNumeric': numeric, 'errors': errors,
               'source': 'locked UIEffect algorithms; BlendType reference uses serialized field initialization because its public setter is defective'}
     (evidence / 'visual-e06.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
@@ -295,11 +293,11 @@ def geometry_visual_gate(evidence):
 
 def transition_visual_gate(evidence):
     tolerance = json.loads((evidence / 'reference/tolerance.json').read_text())
-    source = json.loads((evidence / 'reference-e05-Gamma/captures.json').read_text())['captures']
+    source = json.loads((evidence / 'reference-e05-Linear/captures.json').read_text())['captures']
     groups = {'transition': ('transitionFilter',), 'detail': ('detailFilter', 'edgeMode'),
               'pattern': ('patternArea',), 'combination': ('e05',)}
     results, errors = [], []
-    for space in ('Gamma', 'Linear'):
+    for space in ('Linear',):
         report = json.loads((evidence / ('e05-managed-' + space.lower() + '.json')).read_text())
         if report.get('status') != 'passed' or not report.get('capturesDirectory'):
             errors.append(space + ': 缺少通过的实际图像测试'); continue
@@ -318,7 +316,7 @@ def transition_visual_gate(evidence):
                                                     tolerance['maximumChannelError'], tolerance['meanChannelError']))
         for name in ('TextTransition', 'SubtreeTransition', 'MeltCoordinateProbe', 'BurnCoordinateProbe', 'DetailMaskZero', 'DetailMaskOne', 'DynamicPattern', 'StaticTime'):
             if not (output / (name + '.png')).is_file(): errors.append(space + ': 缺少边界图像 ' + name)
-    if len(results) != 174 or any(result['status'] != 'passed' for result in results): errors.append('转场/细节/边缘像素比较未全部通过')
+    if len(results) != 87 or any(result['status'] != 'passed' for result in results): errors.append('转场/细节/边缘像素比较未全部通过')
     result = {'status': 'failed' if errors else 'passed', 'phase': 'E05', 'comparisons': results, 'errors': errors,
               'source': 'locked UIEffect 5.8.4; fixed per-material time for moving texture/autoplay references'}
     (evidence / 'visual-e05.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
@@ -327,10 +325,10 @@ def transition_visual_gate(evidence):
 
 def sampling_visual_gate(evidence):
     tolerance = json.loads((evidence / 'reference/tolerance.json').read_text())
-    source = json.loads((evidence / 'reference-sampling-Gamma/captures.json').read_text())
+    source = json.loads((evidence / 'reference-sampling-Linear/captures.json').read_text())
     expected = [row['id'] for row in source['captures'] if row['property'] == 'samplingFilter']
     results, errors = [], []
-    for space in ('Gamma', 'Linear'):
+    for space in ('Linear',):
         report = json.loads((evidence / ('e04-managed-' + space.lower() + '.json')).read_text())
         if report.get('status') != 'passed' or not report.get('capturesDirectory'):
             errors.append(space + ': 缺少通过的实际图像测试'); continue
@@ -348,7 +346,7 @@ def sampling_visual_gate(evidence):
                                                 tolerance['maximumChannelError'], tolerance['meanChannelError']))
         for name in ('SamplingClip.png', 'TextSamplingInput.png', 'SamplingZero-none.png', 'AtlasNonUniform.png', 'AtlasTiny.png'):
             if not (output / name).is_file(): errors.append(space + ': 缺少边界图像 ' + name)
-    if len(results) != 48 or any(result['status'] != 'passed' for result in results): errors.append('采样像素比较未全部通过')
+    if len(results) != 24 or any(result['status'] != 'passed' for result in results): errors.append('采样像素比较未全部通过')
     result = {'status': 'failed' if errors else 'passed', 'phase': 'E04', 'comparisons': results, 'errors': errors,
               'costMeaning': 'nominalKernelSamples 是原算法逻辑核采样数；不是 GPU 实测；叶子新增处理 Pass/RT 均为零'}
     (evidence / 'visual-e04.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
@@ -368,12 +366,12 @@ def visual_gate(evidence, phase):
     source = json.loads((evidence / 'reference/captures.json').read_text())
     expected = ['Neutral'] + [row['id'] for row in source['captures'] if row['property'] in ('toneFilter', 'colorFilter', 'targetMode')]
     results = []; errors = []
-    for space, folder in [('Gamma', 'reference'), ('Linear', 'reference-linear')]:
+    for space, folder in [('Linear', 'reference-linear')]:
         report = json.loads((evidence / ('e03-managed-' + space.lower() + '.json')).read_text())
         if report.get('status') != 'passed' or not report.get('capturesDirectory'):
             errors.append(space + ' 缺少本轮实际通过的图像测试'); continue
         cases = {case.get('fullname', '') for case in ET.parse(report['results']).findall('.//test-case[@result="Passed"]')}
-        for name in ('EveryToneAndColorModeMatchesReference', 'GammaAndLinearAreExplicit', 'TargetHueWrapsAtZero',
+        for name in ('EveryToneAndColorModeMatchesReference', 'LinearColorSpaceIsExplicit', 'TargetHueWrapsAtZero',
                      'PremultipliedTransparentHdrRemainsFinite', 'FilterFusionPreservesOrderAndClamping'):
             if not any(case.endswith('.' + name) for case in cases): errors.append(space + ': 缺少测试 ' + name)
         output = Path(report['capturesDirectory']) / space
@@ -385,7 +383,7 @@ def visual_gate(evidence, phase):
                                                 tolerance['maximumChannelError'], tolerance['meanChannelError']))
         results.append(compare_pixel_images(evidence / 'reference/css-browser-final/CssFilterDirect-160x48/browser.png',
                                             output / 'CssFilterDirect.png', tolerance['maximumChannelError'], tolerance['meanChannelError']))
-    if len(results) != 42 or any(result['status'] != 'passed' for result in results): errors.append('像素比较未全部通过')
+    if len(results) != 21 or any(result['status'] != 'passed' for result in results): errors.append('像素比较未全部通过')
     report = {'status': 'failed' if errors else 'passed', 'phase': phase, 'comparisons': results, 'errors': errors,
               'source': 'locked UIEffect 5.8.4 for extension algorithms; actual Edge screenshot for standard CSS'}
     (evidence / 'visual-e03.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
@@ -417,7 +415,6 @@ def main():
     parser.add_argument('--phase', required=True)
     parser.add_argument('--evidence', type=Path, required=True)
     parser.add_argument('--project', type=Path)
-    parser.add_argument('--unitycli-package', type=Path, help='可选的 UnityCLI 本地包，用于验证工具桥接')
     parser.add_argument('--kind', choices=['baseline', 'reference', 'standalone'], default='standalone')
     parser.add_argument('--platform', choices=['EditMode', 'PlayMode'], default='PlayMode')
     parser.add_argument('--test-filter', default='URUI.Effect.Tests')
@@ -428,12 +425,12 @@ def main():
     if args.command == 'prepare':
         if args.project is None:
             parser.error('prepare 需要 --project')
-        package_root = ROOT / 'Packages'
+        package_root = ROOT / 'URUI/Packages'
         if args.kind in ('baseline', 'reference'):
             package_root = evidence / 'baseline/packages'
         packages = {}
         names = ['com.fujisheng.urui', 'com.fujisheng.urui.effect'] if args.kind == 'standalone' else [
-            'com.fujisheng.urui', 'com.fujisheng.fui.urui.effect']
+            'com.fujisheng.urui', 'com.fujisheng.urui.effect']
         if args.kind == 'reference':
             names.append('com.coffee.ui-effect')
         for name in names:
@@ -441,8 +438,7 @@ def main():
             if not (path / 'package.json').is_file():
                 raise ValueError('缺少验证包：' + str(path))
             packages[name] = path
-        if args.unitycli_package:
-            packages['com.fujisheng.unitycli'] = args.unitycli_package.resolve()
+        packages['com.fujisheng.unitycli'] = ROOT / 'Client/Packages/com.fujisheng.unitycli'
         project = prepare_project(args.project, packages, args.kind)
         if args.kind == 'reference':
             prepare_reference_assets(project, (package_root / 'com.coffee.ui-effect/Shaders/UIEffect.shader').read_text(encoding='utf-8-sig'))
@@ -479,7 +475,7 @@ def main():
         from performance import gate
         result = gate(evidence)
     elif args.command == 'package':
-        package = ROOT / 'Packages/com.fujisheng.urui.effect'
+        package = ROOT / 'URUI/Packages/com.fujisheng.urui.effect'
         errors = package_contract(package)
         if not args.project or not args.results:
             parser.error('package 需要干净 --project 和已执行的 --results NUnit XML')

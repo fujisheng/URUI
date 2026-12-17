@@ -74,7 +74,7 @@ int main()
 {
     static_assert(sizeof(URUIStyleValue) == 32, "style v3 layout");
     static_assert(sizeof(URUIFilter) == 48, "filter v3 layout");
-    assert(urui_bridge_abi_version() == 14);
+    assert(urui_bridge_abi_version() == 15);
     assert(urui_style_api_version() == 5 && urui_effect_api_version() == 8 && urui_filter_api_version() == 4);
     assert(urui_surface_create(400, 200, &g_test_surface) == 1);
     assert(urui_surface_set_image_resolver(g_test_surface, ResolveEffectImage, ReleaseEffectImage) == 1);

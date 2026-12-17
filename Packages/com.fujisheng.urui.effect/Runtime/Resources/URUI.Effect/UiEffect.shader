@@ -38,8 +38,9 @@ Shader "URUI.Effect/UiEffect"
                 if (_InputBottomLeft > .5) { uv.y = 1 - uv.y; }
                 // 原图保留源插件的隐式采样；捕获图统一 mip0，不能因 padding 改变采样方式。
                 float4 color = fullTexture && _InputCaptured < .5 ? UruiImageSample(uv,_UiTextureSlot) : UruiImageSampleLevel(uv,_UiTextureSlot);
-                if (_InputPremultiplied < .5) { color.rgb *= color.a; }
-                else if (_InputCaptured < .5) { color = UruiLinearizePremultipliedColor(color); }
+                if (_InputMonochromeR8 > .5) { color = float4(color.r, color.r, color.r, color.r); }
+                else if (_InputPremultiplied < .5) { color.rgb *= color.a; }
+                else if (_InputCaptured < .5 && _InputPrelinearized < .5) { color = UruiLinearizePremultipliedColor(color); }
                 return color;
             }
             #include "Sampling.cginc"

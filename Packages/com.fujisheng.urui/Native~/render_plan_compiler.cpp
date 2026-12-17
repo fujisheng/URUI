@@ -728,7 +728,9 @@ namespace URUI::RenderPlan
           sortMemoOrder(Allocator<uint32_t>(&frameBudget)), sortNodes(Allocator<SortNode>(&frameBudget)),
           sortStates(Allocator<SortState>(&frameBudget)), sortCells(Allocator<Cell>(&frameBudget)),
           sortLinks(Allocator<Link>(&frameBudget)), pending(Allocator<uint32_t>(&frameBudget)),
-          order(Allocator<uint32_t>(&frameBudget)), large(Allocator<uint32_t>(&frameBudget))
+          order(Allocator<uint32_t>(&frameBudget)), large(Allocator<uint32_t>(&frameBudget)),
+          prevStaticLayerStates(Allocator<StaticLayerStability>(&frameBudget)),
+          nextStaticLayerStates(Allocator<StaticLayerStability>(&frameBudget))
     {
     }
 
@@ -2561,7 +2563,27 @@ namespace URUI::RenderPlan
                 if (program.reserved != 2)
                 {
                     const auto image = frame.imageSlots[command];
-                    if (program.reserved == 1 && image >= 0 && frame.preparation[image].worldInk.valid)
+                    if (program.reserved == 1 && image >= 0 && frame.preparation[image].staticImage)
+                    {
+                        const auto& binding = frame.imagePrograms[command];
+                        state.hasStaticImage = true;
+                        state.Add(0x494D4750u);
+                        state.Add(binding.program);
+                        state.Add(binding.count);
+                        if (binding.count > 0 && binding.offset + binding.count <= frame.imageParameters.size())
+                        {
+                            state.Bytes(frame.imageParameters.data() + binding.offset,
+                                        size_t(binding.count) * sizeof(std::array<float, 4>));
+                        }
+                        const auto& worldInk = frame.preparation[image].worldInk;
+                        state.Add(worldInk.valid ? 1u : 0u);
+                        if (worldInk.valid)
+                        {
+                            const double inkBounds[4] = {worldInk.x0, worldInk.y0, worldInk.x1, worldInk.y1};
+                            state.Bytes(inkBounds, sizeof(inkBounds));
+                        }
+                    }
+                    else if (program.reserved == 1 && image >= 0 && frame.preparation[image].worldInk.valid)
                     {
                         state.damage.Join(frame.preparation[image].worldInk);
                     }
@@ -2621,6 +2643,7 @@ namespace URUI::RenderPlan
         LowerBinaryMaskClips(frame);
         BuildLayerDependencies(frame);
         frame.layerRegionLookup.assign(frame.createdLayers.size(), EmptySlot);
+        nextStaticLayerStates.assign(frame.createdLayers.size(), StaticLayerStability{});
         for (size_t layer = 1; layer < frame.createdLayers.size(); layer++)
         {
             if (frame.createdLayers[layer] && !frame.omittedLayers[layer])
@@ -2663,7 +2686,23 @@ namespace URUI::RenderPlan
                     }
                 }
                 result.version = dependencyCache.Version(state);
-                if (!state.dynamic && !state.damage.valid)
+                bool allowCacheable = !state.dynamic && !state.damage.valid;
+                if (state.hasStaticImage)
+                {
+                    constexpr uint32_t kStaticImageStableCompiles = 4;
+                    const StaticLayerStability prev =
+                        layer < prevStaticLayerStates.size() ? prevStaticLayerStates[layer] : StaticLayerStability{};
+                    const uint32_t stableCount =
+                        (prev.version != 0 && prev.version == result.version)
+                            ? std::min(prev.stableCount + 1u, kStaticImageStableCompiles)
+                            : 1u;
+                    nextStaticLayerStates[layer] = {result.version, stableCount};
+                    if (stableCount < kStaticImageStableCompiles)
+                    {
+                        allowCacheable = false;
+                    }
+                }
+                if (allowCacheable)
                 {
                     result.flags |= URUI_PLAN_LAYER_REGION_CACHEABLE;
                 }
@@ -2671,6 +2710,7 @@ namespace URUI::RenderPlan
                 frame.layerRegions.push_back(result);
             }
         }
+        prevStaticLayerStates.swap(nextStaticLayerStates);
         frame.ready = true;
     }
 
@@ -3545,6 +3585,7 @@ namespace URUI::RenderPlan
         }
         epoch = value;
         reuseValid = false;
+        prevStaticLayerStates.clear();
         pendingRetiredGeometries.clear();
         retiredEpochBatches = true;
         CollectRetiredEpochs();
@@ -4149,6 +4190,10 @@ namespace URUI::RenderPlan
                         slot.localImage = slot.image && (fb.capabilities & URUI_PLAN_IMAGE_LOCAL) &&
                                           frame->imagePrograms[slot.request.slot].program &&
                                           slot.geometry_index == EmptySlot;
+                        slot.staticImage = slot.image && (fb.capabilities & URUI_PLAN_IMAGE_STATIC) &&
+                                           frame->imagePrograms[slot.request.slot].program &&
+                                           frame->imagePrograms[slot.request.slot].clock == EmptySlot &&
+                                           slot.geometry_index == EmptySlot;
                         if (request.kind == URUI_PLAN_PREPARE_ELEMENT)
                         {
                             const int effect = frame->effectIndices[slot.layer_index];
@@ -4888,6 +4933,7 @@ namespace URUI::RenderPlan
                     if (complete && hasSharedMatrix)
                     {
                         operation.reason |= URUI_PLAN_REASON_COMPLETE_GEOMETRY;
+                        bool allUniformColor = !geometryBatch.keys.empty();
                         if (sharedIsIdentity)
                         {
                             for (size_t keyIdx = 0; keyIdx < geometryBatch.keys.size(); ++keyIdx)
@@ -4901,6 +4947,10 @@ namespace URUI::RenderPlan
                                 if (keyIdx < geometryBatch.uniformColors.size() && geometryBatch.uniformColors[keyIdx] != 0)
                                 {
                                     p.metadata[0] = float(uint32_t(p.metadata[0]) | 1024u);
+                                }
+                                else
+                                {
+                                    allUniformColor = false;
                                 }
                             }
                         }
@@ -4923,8 +4973,16 @@ namespace URUI::RenderPlan
                                 {
                                     flags |= 1024u;
                                 }
+                                else
+                                {
+                                    allUniformColor = false;
+                                }
                                 p.metadata[0] = float(flags);
                             }
+                        }
+                        if (allUniformColor)
+                        {
+                            operation.reason |= URUI_PLAN_REASON_ALL_UNIFORM_COLOR;
                         }
                     }
                     else

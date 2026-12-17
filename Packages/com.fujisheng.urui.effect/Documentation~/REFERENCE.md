@@ -1,6 +1,6 @@
 # URUI.Effect Public API Reference
 
-Matches package version `0.5.0-preview.1`. Lists public types and directly declared public/protected members extracted from Runtime sources for checking parameters, return types, defaults, and inheritance; omits internal/private types and inherited base members (see Unity docs for base APIs).
+Matches package version `0.6.0-preview.1`. Lists public types and directly declared public/protected members extracted from Runtime sources for checking parameters, return types, defaults, and inheritance; omits internal/private types and inherited base members (see Unity docs for base APIs).
 
 Declarations omit implementations; see [Documentation Home](../README.md) for usage sequence, cleanup rules, and sample components. Partial types are merged, and protected constructors are invoked by `Document` factories.
 

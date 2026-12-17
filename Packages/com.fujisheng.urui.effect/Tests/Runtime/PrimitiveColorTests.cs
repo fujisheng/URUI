@@ -69,7 +69,7 @@ namespace URUI.Effect.Tests
                     Color ProjectColor(Color32 value)
                     {
                         Color color = value;
-                        return QualitySettings.activeColorSpace == ColorSpace.Linear ? color.linear : color;
+                        return color.linear;
                     }
 
                     var background = ProjectColor(new Color32(32, 64, 96, 255));

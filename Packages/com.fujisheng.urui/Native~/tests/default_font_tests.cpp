@@ -124,13 +124,27 @@ int main(int argc, char** argv)
         int width = 0;
         int height = 0;
         int bytes = 0;
+        int fmt = URUI_TEXTURE_FORMAT_RGBA8;
+        assert(urui_get_texture_format(g_test_surface, last_texture, &fmt) == 1);
         assert(urui_get_texture_info(g_test_surface, last_texture, &width, &height, &bytes) == 1);
         std::vector<uint8_t> pixels(bytes);
         assert(urui_copy_texture(g_test_surface, last_texture, pixels.data(), bytes) == 1);
         uint64_t sum = 0;
-        for (int i = 3; i < bytes; i += 4)
+        if (fmt == URUI_TEXTURE_FORMAT_A8)
         {
-            sum += pixels[i];
+            assert(bytes == width * height);
+            for (int i = 0; i < bytes; ++i)
+            {
+                sum += pixels[i];
+            }
+        }
+        else
+        {
+            assert(bytes == width * height * 4);
+            for (int i = 3; i < bytes; i += 4)
+            {
+                sum += pixels[i];
+            }
         }
         return sum;
     };

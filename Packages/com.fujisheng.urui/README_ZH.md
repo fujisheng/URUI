@@ -2,7 +2,7 @@
 
 [English](README.md) | **中文**
 
-当前版本：`0.8.0-preview.1` · Unity 基线：`6000.3.22f1` · 原生协议：`ABI14 / render-plan9 / element4 / 173 个导出函数`
+当前版本：`0.9.0-preview.1` · Unity 基线：`6000.3.22f1` · 原生协议：`ABI15 / render-plan9 / element4 / 177 个导出函数`
 
 URUI Core 在 Unity 内嵌入高性能原生 HTML/CSS 排版与渲染核心（`URUIBridge`）：用 HTML 描述页面结构，CSS 管理样式、变量主题与动画关键帧，托管 C#（`Surface`、`Document`、`Element` 与强类型控件）驱动业务交互，全程无每节点 `MonoBehaviour`。
 

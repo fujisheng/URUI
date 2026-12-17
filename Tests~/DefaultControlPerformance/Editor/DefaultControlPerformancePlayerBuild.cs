@@ -16,7 +16,7 @@ namespace URUI.Validation.DefaultControlPerformance.Editor
             {
                 string output = Environment.GetEnvironmentVariable("URUI_DEFAULT_PERFORMANCE_BUILD");
                 if (string.IsNullOrEmpty(output)) throw new InvalidOperationException("Build output missing");
-                PlayerSettings.colorSpace = ColorSpace.Gamma;
+                PlayerSettings.colorSpace = ColorSpace.Linear;
                 PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.IL2CPP);
                 PlayerSettings.SetIl2CppCompilerConfiguration(NamedBuildTarget.Standalone, Il2CppCompilerConfiguration.Release);
                 UnityEditor.OSXStandalone.UserBuildSettings.architecture = OSArchitecture.ARM64;

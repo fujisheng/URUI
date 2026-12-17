@@ -88,6 +88,7 @@ namespace URUI.Internal.Hosting
         CommandNative[] commands = Array.Empty<CommandNative>();
 #endif
         const uint CompleteGeometryReason = 0x40000000u;
+        const uint AllUniformColorReason = 0x20000000u;
         const uint SharedMatrixReason = 0x08000000u;
         const uint NoMaskOrColorFilterReason = 0x10000000u;
         static readonly int parametersId = Shader.PropertyToID("_UruiParameters");
@@ -238,11 +239,17 @@ namespace URUI.Internal.Hosting
                 }
                 owner.PrepareEffects(singleEffectInput);
                 var effectKind = owner.EffectKindForName(programName);
-                var bounded = BindParameterProgram(owner, request, input, effectKind);
+                var bounded = BindParameterProgram(owner, request, input, effectKind, out var isStaticImage);
+                uint capabilities = 0;
                 if (bounded && recordingForContext && framebufferFetchActive && targetCamera.allowHDR && ShaderContractActive)
                 {
-                    feedback.Capabilities = LocalImageCoverage;
+                    capabilities |= LocalImageCoverage;
                 }
+                if (isStaticImage && ShaderContractActive)
+                {
+                    capabilities |= StaticImageCoverage;
+                }
+                feedback.Capabilities = capabilities;
                 var ink = owner.EffectInkBounds(request.Element, effectKind, input);
                 feedback.Ink = new Vector4(ink.x, ink.y, ink.width, ink.height);
                 return feedback;
@@ -331,14 +338,15 @@ namespace URUI.Internal.Hosting
             singleEffectInput.Add(new EffectInput(request.Element, invocation.Name, source.Lease.Texture, false,
                 EffectGeometry.CapturedQuad, source.Bounds, Rectangle(request.SourceInk)));
             filterOwner.PrepareEffects(singleEffectInput, source.Version);
-            BindParameterProgram(filterOwner, request, 0, EffectKind.Element);
+            BindParameterProgram(filterOwner, request, 0, EffectKind.Element, out _);
             var output = filterOwner.EffectInkBounds(request.Element, EffectKind.Element);
             feedback.Ink = new Vector4(output.x, output.y, output.width, output.height);
             return feedback;
         }
 
-        unsafe bool BindParameterProgram(URUI.Documents.Document owner, in RenderPlanPrepareRequest request, ulong input, EffectKind kind)
+        unsafe bool BindParameterProgram(URUI.Documents.Document owner, in RenderPlanPrepareRequest request, ulong input, EffectKind kind, out bool isStaticImage)
         {
+            isStaticImage = false;
             owner.BeginEffectProgramRead();
             try
             {
@@ -388,6 +396,7 @@ namespace URUI.Internal.Hosting
                     {
                         parameterImageCommands.Add(checked((int)request.Slot));
                     }
+                    isStaticImage = frame.Clock == 0 && renderProgram is not IParameterImageGeometry;
                     return coverage == URUI.Rendering.RenderGeometry.Local && renderProgram is not IParameterImageGeometry;
                 }
                 return false;
@@ -804,7 +813,9 @@ namespace URUI.Internal.Hosting
             int pass;
             if (complete)
             {
-                pass = allHardwareFast ? 2 : 1;
+                pass = allHardwareFast
+                    ? ((operation.Reason & AllUniformColorReason) != 0 ? 4 : 2)
+                    : 1;
             }
             else
             {
@@ -912,17 +923,17 @@ namespace URUI.Internal.Hosting
                 {
                     continue;
                 }
-                var texture = LoadTextureInfo(id, out _, out var isLive, out var normalized);
+                var texture = LoadTextureInfo(id, out _, out var isLive, out var normalized, out var nativeRevision);
                 var version = resourceSerial;
                 if (!isLive && texture)
                 {
-                    if (textureVersions.TryGetValue(id, out var previous) && Alive(previous.Dependency))
+                    if (textureVersions.TryGetValue(id, out var previous) && Alive(previous.Dependency, nativeRevision))
                     {
                         version = previous.Version;
                     }
                     else
                     {
-                        textureVersions[id] = (Depend(texture), version);
+                        textureVersions[id] = (Depend(texture, nativeRevision), version);
                     }
                 }
                 planTextureBindings[count++] = new RenderPlanTextureBinding

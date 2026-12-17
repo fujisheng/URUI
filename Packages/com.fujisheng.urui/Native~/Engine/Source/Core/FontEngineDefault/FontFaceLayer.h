@@ -4,7 +4,7 @@
 #include "../../../Include/URUI/Core/FontGlyph.h"
 #include "../../../Include/URUI/Core/Geometry.h"
 #include "../../../Include/URUI/Core/MeshUtilities.h"
-#include "../TextureLayout.h"
+#include <cstdint>
 
 namespace URUI
 {
@@ -95,15 +95,34 @@ namespace URUI
         using CharacterMap = UnorderedMap<Character, TextureBox>;
         using TextureList = Vector<CallbackTextureSource>;
 
+        struct Page
+        {
+            int width = 0;
+            int height = 0;
+            int cursor_x = 1;
+            int cursor_y = 1;
+            int row_height = 0;
+            bool is_a8 = true;
+            uint32_t content_revision = 1;
+            Vector<byte> pixels;
+            SmallUnorderedMap<RenderManager*, uint32_t> uploaded_revisions;
+        };
+
+        int AllocateGlyphSlot(Vector2i dimensions, bool is_a8, Vector2i& out_position);
+        static void BlitGlyphToPage(Page& page, Vector2i position, Vector2i glyph_dimensions,
+                                    const FontGlyph& glyph, const byte* effect_rgba);
+
         SharedPtr<const FontEffect> effect;
         SharedPtr<const FontEffect> source_effect;
 
         TextureList textures_owned;
         TextureList* textures_ptr = &textures_owned;
+        const FontFaceLayer* texture_owner = nullptr;
 
-        TextureLayout texture_layout;
+        Vector<Page> pages;
         CharacterMap character_boxes;
         Colourb colour;
+        float font_size = 0.f;
     };
 
 }

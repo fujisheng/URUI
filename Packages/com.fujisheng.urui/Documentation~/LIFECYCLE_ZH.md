@@ -80,7 +80,7 @@ document.ImageResolver = source => {
 
 SRP 通过 `Surface.SubmitRendering(context, target, viewport)` 每个 Surface 提交一次；Document 的入口提交同一共享 UI。方法排列命令与 fence，由管线在帧末 Submit。viewport 须有限且宽高为正。最终输出使用基础相机的完整像素视口（含原点），不使用 URP 中间渲染缩放尺寸。无效默认 context 在记录/固定资源前拒绝；真正提交结果不确定时保留租约并停止后续提交。正常在途记录上限为 8。
 
-宿主没有需安全退役的资源时可借用 RenderCommandBuffer。可释放图片、图层以及 Linear 标准合成须使用受控 SubmitRendering。更新原生动态库前停止相应 Editor 或 Player，重新启动后加载配套 ABI14 / render-plan9 插件。
+宿主没有需安全退役的资源时可借用 RenderCommandBuffer。可释放图片、图层以及 Linear 标准合成须使用受控 SubmitRendering。更新原生动态库前停止相应 Editor 或 Player，重新启动后加载配套 ABI15 / render-plan9 插件。
 
 屏幕背景需要参与标准颜色合成时，原生计划声明一个可采样的完整输出工作目标，并安排初始场景拷贝与最终输出。Unity 默认 Blit 负责解析屏幕目标；自定义 Shader 仅采样真实纹理。此路径按原生输入语义自动选择，不是用户优化开关。工作目标沿已有池和 GPU fence 退役；空的扩展回调不会租用目标或产生拷贝。额外颜色负载为输出宽×高×每像素 4 字节（LDR）或 8 字节（HDR），实际常驻与在途成本需按目标尺寸测量。
 

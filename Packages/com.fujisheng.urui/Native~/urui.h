@@ -187,6 +187,7 @@ extern "C"
     URUI_API int urui_surface_synchronize_geometry(URUISurfaceHandle surface);
     URUI_API int urui_surface_render(URUISurfaceHandle surface);
     URUI_API uint64_t urui_surface_layout_version(URUISurfaceHandle surface);
+    URUI_API int urui_surface_next_update_delay(URUISurfaceHandle surface, double* out_delay);
     URUI_API URUIDocumentHandle urui_surface_element_owner(URUISurfaceHandle surface, uint64_t token);
     URUI_API URUIDocumentHandle urui_surface_focused_document(URUISurfaceHandle surface);
     URUI_API uint64_t urui_surface_pick(URUISurfaceHandle surface, float x, float y, URUIDocumentHandle* owner);
@@ -219,6 +220,9 @@ extern "C"
     URUI_API uint64_t urui_document_root(URUISurfaceHandle surface, URUIDocumentHandle owner);
     URUI_API uint64_t urui_document_body(URUISurfaceHandle surface, URUIDocumentHandle owner);
     URUI_API uint64_t urui_document_layout_version(URUISurfaceHandle surface, URUIDocumentHandle owner);
+    URUI_API int urui_document_state_versions(URUISurfaceHandle surface, URUIDocumentHandle owner,
+                                              uint64_t* out_layout_version, uint64_t* out_sync_version,
+                                              uint64_t* out_render_version);
     URUI_API int urui_document_drain_invalidated_elements(URUISurfaceHandle surface, URUIDocumentHandle owner,
                                                           uint64_t* out, int capacity, int* out_total,
                                                           int* out_overflow);
@@ -257,8 +261,6 @@ extern "C"
                                      const char* property, float value, int unit);
     URUI_API int urui_element_color(URUISurfaceHandle surface, URUIDocumentHandle owner, uint64_t token,
                                     const char* property, int red, int green, int blue, int alpha);
-    URUI_API int urui_element_trs(URUISurfaceHandle surface, URUIDocumentHandle owner, uint64_t token,
-                                  const float* values, int count);
     // preserve_origin != 0 keeps existing transform-origin and only requires 10 floats (tx,ty,tz,ax,ay,az,deg,sx,sy,sz).
     URUI_API int urui_element_trs_ex(URUISurfaceHandle surface, URUIDocumentHandle owner, uint64_t token,
                                      const float* values, int count, int preserve_origin);
@@ -289,7 +291,9 @@ extern "C"
     URUI_API int urui_element_clear(URUISurfaceHandle surface, URUIDocumentHandle owner, uint64_t token);
     URUI_API int urui_element_destroy(URUISurfaceHandle surface, URUIDocumentHandle owner, uint64_t token);
     URUI_API int urui_element_attached(URUISurfaceHandle surface, URUIDocumentHandle owner, uint64_t token);
-    URUI_API int urui_element_visible_in_hierarchy(URUISurfaceHandle surface, URUIDocumentHandle owner, uint64_t token);
+    URUI_API int urui_element_fit_text(URUISurfaceHandle surface, URUIDocumentHandle owner, uint64_t host_token,
+                                       uint64_t content_token, float min_px, float max_px, float step_px,
+                                       float* out_best_px, int* out_fits);
     URUI_API int urui_element_pop_click(URUISurfaceHandle surface, URUIDocumentHandle owner, uint64_t* target);
     URUI_API uint64_t urui_element_ref_acquire(URUISurfaceHandle surface, URUIDocumentHandle owner, const char* id);
     URUI_API int urui_element_ref_valid(URUISurfaceHandle surface, URUIDocumentHandle owner, uint64_t token);
@@ -334,10 +338,29 @@ extern "C"
     URUI_API int urui_geometry_exists(URUISurfaceHandle surface, uint64_t id);
     URUI_API int urui_get_geometry_info(URUISurfaceHandle surface, uint64_t id, int* v, int* i);
     URUI_API int urui_copy_geometry(URUISurfaceHandle surface, uint64_t id, URUIVertex* v, int vc, int* i, int ic);
+    enum URUITextureFormat
+    {
+        URUI_TEXTURE_FORMAT_RGBA8 = 0,
+        URUI_TEXTURE_FORMAT_A8 = 1
+    };
+
+    typedef struct URUINativeHeapStats
+    {
+        uint64_t dom_bytes;
+        uint64_t style_bytes;
+        uint64_t geometry_bytes;
+        uint64_t atlas_bytes;
+        uint64_t plan_bytes;
+        uint64_t total_bytes;
+    } URUINativeHeapStats;
+
     URUI_API int urui_texture_exists(URUISurfaceHandle surface, uint64_t id);
     URUI_API int urui_get_texture_kind(URUISurfaceHandle surface, uint64_t id);
+    URUI_API int urui_get_texture_format(URUISurfaceHandle surface, uint64_t id, int* out_format);
+    URUI_API int urui_get_texture_revision(URUISurfaceHandle surface, uint64_t id, uint32_t* out_revision);
     URUI_API int urui_get_texture_info(URUISurfaceHandle surface, uint64_t id, int* w, int* h, int* bytes);
     URUI_API int urui_copy_texture(URUISurfaceHandle surface, uint64_t id, uint8_t* out, int capacity);
+    URUI_API int urui_native_heap_stats(URUISurfaceHandle surface, URUINativeHeapStats* out_stats);
 #ifdef __cplusplus
 }
 #endif

@@ -17,6 +17,7 @@ namespace URUI.Internal.Hosting
             public TextureWrapMode w;
             public float bias;
             public int aniso;
+            public uint nativeRevision;
         }
 
         sealed class MeshCache

@@ -1,6 +1,6 @@
 # Effect CSS Reference
 
-Matches Effect `0.5.0-preview.1`. Property syntaxes and defaults come from [Effect.css](../Runtime/Resources/URUI.Effect/Effect.css), mapped to [EffectParameters](../Runtime/EffectParameters.cs). Link `/urui-effect/Effect.css` in HTML and attach `EffectModule` before loading—see [Quick Start](QUICK_START.md).
+Matches Effect `0.6.0-preview.1`. Property syntaxes and defaults come from [Effect.css](../Runtime/Resources/URUI.Effect/Effect.css), mapped to [EffectParameters](../Runtime/EffectParameters.cs). Link `/urui-effect/Effect.css` in HTML and attach `EffectModule` before loading—see [Quick Start](QUICK_START.md).
 
 ## Activation Properties
 

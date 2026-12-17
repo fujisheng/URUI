@@ -4,6 +4,7 @@ using UnityEngine;
 using URUI.Documents;
 using URUI.Elements;
 using URUI.Events;
+using URUI.Internal.Interop;
 
 namespace URUI.Controls
 {
@@ -241,6 +242,22 @@ namespace URUI.Controls
                 measuredMinimum = false;
                 searching = true;
                 Fits = false;
+                var fitStatus = NativeMethods.urui_element_fit_text(
+                    document.SurfaceHandle, document.NativeHandle, Host.Token, Content.Token,
+                    min, max, 0.2f, out var bestPx, out var fitsInt);
+                if (fitStatus == NativeStatus.Ok)
+                {
+                    Finish(bestPx, fitsInt != 0);
+                    if (document.TryGetRefreshStamp(out var fittedStamp))
+                    {
+                        lastStableStamp = fittedStamp;
+                    }
+                    return;
+                }
+                if (fitStatus == NativeStatus.Absent)
+                {
+                    return;
+                }
                 Host.AddToClassList("text-fit-pending");
                 Write(max);
                 return;

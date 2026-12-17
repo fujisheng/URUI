@@ -6,16 +6,16 @@
 - One active `Surface` hosts multiple isolated `Document` pages on the Unity main thread and requires an enabled `MainCamera`.
 - Built-in input polls `Input Manager (Old / Both)`; disable `UseUnityInput` and feed `Surface.Input` explicitly for custom backends or Unity's new Input System.
 - Textures borrow directly via `ImageAsset` or `ImageResolver` without requiring CPU Read/Write (resident full mip0 without texture streaming or active mipmap limits); fonts require readable raw TTF/OTF bytes covering rendered glyphs.
-- Native plugin protocol versions: **ABI14 / render-plan9 / element4** (173 production C exports) alongside `style4 / effect7 / filter3 / animation1` version guards. See [PLUGINS.json](PLUGINS.json) for build hashes and export checks.
+- Native plugin protocol versions: **ABI15 / render-plan9 / element4** (177 production C exports) alongside `style5 / effect8 / filter4 / animation2` version guards. See [PLUGINS.json](PLUGINS.json) for build hashes and export checks.
 
 | Target | Static / Link Checks | Unity Runtime Scope |
 | --- | --- | --- |
-| macOS ARM64 | Architecture, all 173 exports, protocol contracts | Verified on Metal Editor & ARM64 IL2CPP Players; browser parity verified for supported HTML/CSS subsets |
-| macOS x86_64 | Architecture & all 173 exports | Static only (not runtime-executed in this release) |
-| Windows x64 | DLL architecture, Universal CRT, all 173 exports | Static only (not runtime-executed in this release) |
-| Android ARM64 / x86_64 | ELF architecture, API 23+, 16 KiB page alignment, static libc++, all 173 exports | Static only (device execution pending) |
-| iOS ARM64 (Device) | iphoneos SDK compile, static archive & symbol check, all 173 exports | Static only (device execution pending) |
-| WebGL wasm32 | Emscripten 32-bit archive & all 173 exports | Static archive & smoke verified separately from Unity WebGL Player |
+| macOS ARM64 | Architecture, all 177 exports, protocol contracts | Verified on Metal Editor & ARM64 IL2CPP Players; browser parity verified for supported HTML/CSS subsets |
+| macOS x86_64 | Architecture & all 177 exports | Static only (not runtime-executed in this release) |
+| Windows x64 | DLL architecture, Universal CRT, all 177 exports | Static only (not runtime-executed in this release) |
+| Android ARM64 / x86_64 | ELF architecture, API 23+, 16 KiB page alignment, static libc++, all 177 exports | Static only (device execution pending) |
+| iOS ARM64 (Device) | iphoneos SDK compile, static archive & symbol check, all 177 exports | Static only (device execution pending) |
+| WebGL wasm32 | Emscripten 32-bit archive & all 177 exports | Static archive & smoke verified separately from Unity WebGL Player |
 
 Linux, iOS Simulator, HDRP, non-macOS GPUs, and non-`6000.3.22f1` Unity versions are not validated in this matrix. macOS ARM64 and x86_64 ship as separate single-architecture plugins (restart Unity Editor before loading replacement native libraries).
 

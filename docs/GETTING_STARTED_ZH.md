@@ -16,9 +16,9 @@
 
 打开 **Window → Package Manager → + → Add package from disk...** 按顺序引入：
 
-1. 必选核心运行时包：`Packages/com.fujisheng.urui/package.json`（`0.8.0-preview.1`）
-2. 可选特效与粒子包：`Packages/com.fujisheng.urui.effect/package.json`（`0.5.0-preview.1`）
-3. 可选 Editor 可视化与 Agent 接口包：`Packages/com.fujisheng.urui.authoring/package.json`（`0.1.0-preview.1`）
+1. 必选核心运行时包：`Packages/com.fujisheng.urui/package.json`（`0.9.0-preview.1`）
+2. 可选特效与粒子包：`Packages/com.fujisheng.urui.effect/package.json`（`0.6.0-preview.1`）
+3. 可选 Editor 可视化与 Agent 接口包：`Packages/com.fujisheng.urui.authoring/package.json`（`0.1.1-preview.1`）
 
 引入后可直接运行包内主推示例：
 - 点击顶部菜单 **Tools → URUI → Open Tideglass Beacon Sample**，Unity 将自动导入 `Samples~/Tideglass Beacon` 并打开 `Tideglass.unity`；也可在 Package Manager 中按需导入 `Hello URUI`、`Element Playground` 或 `Runtime Controls`。
@@ -75,6 +75,6 @@ URUI 在 Unity 全部三种 **Active Input Handling**（`Old`、`New`、`Both`�
 
 ## 5. 下一步阅读
 
-- 深入理解核心架构与 `ABI14`：`Surface` 与原生渲染计划 -> [架构说明](ARCHITECTURE_ZH.md)。
+- 深入理解核心架构与 `ABI15`：`Surface` 与原生渲染计划 -> [架构说明](ARCHITECTURE_ZH.md)。
 - 在 URP RenderGraph 中正确叠加透明 UI -> [URP 渲染管线集成](RENDER_PIPELINE_URP_ZH.md)。
 - 查阅 URUI 支持的 HTML 与 CSS 属性子集 -> [HTML/CSS 支持速查表](HTML_CSS_CHEATSHEET_ZH.md)。

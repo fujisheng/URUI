@@ -1,6 +1,9 @@
 #include "bridge_runtime.h"
+#include "Engine/Source/Core/CompiledDocument.h"
 #include "Engine/Source/Core/DirectColorFilters.h"
 #include "Engine/Source/Core/DocumentFontContext.h"
+#include <URUI/Core/Element.h>
+#include <URUI/Core/ElementDocument.h>
 #include <URUI/Core/Plugin.h>
 #include <URUI/Core/Transform.h>
 #include <algorithm>
@@ -906,8 +909,10 @@ namespace URUI::Bridge
         }
         commands.push_back(c);
         const auto& color = parameters.tint;
+        const float op = parameters.opacity;
         commandUniforms.push_back(
-            {{color.red / 255.f, color.green / 255.f, color.blue / 255.f, color.alpha / 255.f},
+            {{(color.red / 255.f) * op, (color.green / 255.f) * op, (color.blue / 255.f) * op,
+              (color.alpha / 255.f) * op},
              {parameters.uv_scale.x, parameters.uv_scale.y, parameters.uv_offset.x, parameters.uv_offset.y}});
         std::array<float, 16> matrix{};
         for (int col = 0; col < 4; col++)
@@ -1087,6 +1092,16 @@ namespace URUI::Bridge
         {
             return 0;
         }
+        const size_t pixelCount = size_t(dims.x) * size_t(dims.y);
+        uint8_t fmt = URUI_TEXTURE_FORMAT_RGBA8;
+        if (pixels.size() == pixelCount)
+        {
+            fmt = URUI_TEXTURE_FORMAT_A8;
+        }
+        else if (pixels.size() != pixelCount * 4)
+        {
+            return 0;
+        }
         const uint64_t id = AllocateTextureHandle();
         if (!id)
         {
@@ -1095,11 +1110,49 @@ namespace URUI::Bridge
         TextureRecord t;
         t.width = dims.x;
         t.height = dims.y;
+        t.format = fmt;
+        t.revision = 1;
         t.renderHandle = static_cast<URUI::TextureHandle>(id);
         t.pixels.assign(pixels.begin(), pixels.end());
         textures.emplace(id, std::move(t));
         MarkResourceChanged();
         return static_cast<URUI::TextureHandle>(id);
+    }
+
+    bool SurfaceRenderer::UpdateTexture(URUI::TextureHandle texture, URUI::Span<const URUI::byte> pixels,
+                                        URUI::Vector2i dims)
+    {
+        if (dims.x <= 0 || dims.y <= 0)
+        {
+            return false;
+        }
+        const uint64_t id = LogicalTextureId(texture);
+        auto found = textures.find(id);
+        if (found == textures.end() || found->second.borrowed)
+        {
+            return false;
+        }
+        const size_t pixelCount = size_t(dims.x) * size_t(dims.y);
+        uint8_t fmt = URUI_TEXTURE_FORMAT_RGBA8;
+        if (pixels.size() == pixelCount)
+        {
+            fmt = URUI_TEXTURE_FORMAT_A8;
+        }
+        else if (pixels.size() != pixelCount * 4)
+        {
+            return false;
+        }
+        auto& record = found->second;
+        record.width = dims.x;
+        record.height = dims.y;
+        record.format = fmt;
+        record.pixels.assign(pixels.begin(), pixels.end());
+        if (!++record.revision)
+        {
+            ++record.revision;
+        }
+        MarkResourceChanged();
+        return true;
     }
 
     void SurfaceRenderer::ReleaseTexture(URUI::TextureHandle id)
@@ -1590,7 +1643,7 @@ using namespace URUI::Bridge;
 
 extern "C"
 {
-    int urui_bridge_abi_version(void) { return 14; }
+    int urui_bridge_abi_version(void) { return 15; }
     int urui_render_plan_version(void) { return 9; }
     int urui_command_protocol_version(void) { return 3; }
     int urui_texture_protocol_version(void) { return 1; }
@@ -1922,6 +1975,22 @@ extern "C"
         return surface->context->GetHitTestRevision();
     }
 
+    int urui_surface_next_update_delay(URUISurfaceHandle handle, double* out_delay)
+    {
+        if (!out_delay)
+        {
+            return URUI_ERR_INVALID_ARG;
+        }
+        SurfaceContext* surface = nullptr;
+        const int status = LookupSurface(handle, surface, true, false);
+        if (status != URUI_OK)
+        {
+            return status;
+        }
+        *out_delay = surface->context ? surface->context->GetNextUpdateDelay() : -1.0;
+        return URUI_OK;
+    }
+
     int urui_command_count(URUISurfaceHandle handle)
     {
         SurfaceContext* surface = nullptr;
@@ -2164,6 +2233,116 @@ extern "C"
         }
         const auto found = surface->renderer.textures.find(id);
         return found == surface->renderer.textures.end() ? 0 : found->second.borrowed ? 2 : 1;
+    }
+
+    int urui_get_texture_format(URUISurfaceHandle handle, uint64_t id, int* out_format)
+    {
+        if (!out_format)
+        {
+            return URUI_ERR_INVALID_ARG;
+        }
+        SurfaceContext* surface = nullptr;
+        const int status = LookupSurface(handle, surface, true, false);
+        if (status != URUI_OK)
+        {
+            return status;
+        }
+        const auto found = surface->renderer.textures.find(id);
+        if (found == surface->renderer.textures.end())
+        {
+            return URUI_ABSENT;
+        }
+        *out_format = static_cast<int>(found->second.format);
+        return URUI_OK;
+    }
+
+    int urui_get_texture_revision(URUISurfaceHandle handle, uint64_t id, uint32_t* out_revision)
+    {
+        if (!out_revision)
+        {
+            return URUI_ERR_INVALID_ARG;
+        }
+        SurfaceContext* surface = nullptr;
+        const int status = LookupSurface(handle, surface, true, false);
+        if (status != URUI_OK)
+        {
+            return status;
+        }
+        const auto found = surface->renderer.textures.find(id);
+        if (found == surface->renderer.textures.end())
+        {
+            return URUI_ABSENT;
+        }
+        *out_revision = found->second.revision;
+        return URUI_OK;
+    }
+
+    int urui_native_heap_stats(URUISurfaceHandle handle, URUINativeHeapStats* out_stats)
+    {
+        if (!out_stats)
+        {
+            return URUI_ERR_INVALID_ARG;
+        }
+        SurfaceContext* surface = nullptr;
+        const int status = LookupSurface(handle, surface, true, false);
+        if (status != URUI_OK)
+        {
+            return status;
+        }
+        URUINativeHeapStats stats{};
+        const auto& r = surface->renderer;
+        uint64_t domBytes = 0;
+        if (surface->context)
+        {
+            const int docCount = surface->context->GetNumDocuments();
+            for (int d = 0; d < docCount; ++d)
+            {
+                if (auto* doc = surface->context->GetDocument(d))
+                {
+                    domBytes += uint64_t(sizeof(URUI::ElementDocument));
+                    std::vector<URUI::Element*> stack;
+                    stack.push_back(doc);
+                    while (!stack.empty())
+                    {
+                        auto* el = stack.back();
+                        stack.pop_back();
+                        const int n = el->GetNumChildren(true);
+                        domBytes += uint64_t(n) * sizeof(URUI::Element);
+                        for (int c = 0; c < n; ++c)
+                        {
+                            if (auto* child = el->GetChild(c))
+                            {
+                                stack.push_back(child);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        domBytes += uint64_t(r.commands.capacity()) * sizeof(URUICommand);
+        domBytes += uint64_t(r.commandUniforms.capacity()) * sizeof(URUIPlanUniform);
+        domBytes += uint64_t(r.commandTransforms.capacity()) * sizeof(std::array<float, 16>);
+        domBytes += uint64_t(r.layerCommands.capacity()) * sizeof(URUILayerCommand);
+        stats.dom_bytes = domBytes;
+        stats.style_bytes = uint64_t(URUI::GetCompiledDocumentCacheBytes());
+        uint64_t geoBytes = 0;
+        for (const auto& kv : r.meshes)
+        {
+            geoBytes += uint64_t(kv.second.vertices.capacity()) * sizeof(URUIVertex);
+            geoBytes += uint64_t(kv.second.indices.capacity()) * sizeof(int);
+        }
+        stats.geometry_bytes = geoBytes;
+        uint64_t atlasBytes = 0;
+        for (const auto& kv : r.textures)
+        {
+            atlasBytes += uint64_t(kv.second.pixels.capacity());
+        }
+        stats.atlas_bytes = atlasBytes;
+        stats.plan_bytes = uint64_t(r.drawPlan.GetLiveBytes());
+        stats.total_bytes =
+            stats.dom_bytes + stats.style_bytes + stats.geometry_bytes + stats.atlas_bytes + stats.plan_bytes;
+        *out_stats = stats;
+        return URUI_OK;
     }
 
     int urui_get_texture_info(URUISurfaceHandle handle, uint64_t id, int* w, int* h, int* bytes)

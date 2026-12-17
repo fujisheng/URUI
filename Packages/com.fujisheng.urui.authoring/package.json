@@ -1,6 +1,6 @@
 {
   "name": "com.fujisheng.urui.authoring",
-  "version": "0.1.0-preview.1",
+  "version": "0.1.1-preview.1",
   "displayName": "URUI Authoring",
   "description": "Visual HTML/CSS authoring, unified animation timeline, live inspection and local agent editing for URUI.",
   "unity": "6000.3",
@@ -9,7 +9,7 @@
     "name": "fujisheng"
   },
   "dependencies": {
-    "com.fujisheng.urui": "0.8.0-preview.1"
+    "com.fujisheng.urui": "0.9.0-preview.1"
   },
   "samples": [
     {

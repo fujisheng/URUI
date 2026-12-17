@@ -84,6 +84,7 @@ namespace URUI.Effect
             {
                 internal readonly List<(ProgramState State, ExternalGeometryProgram Program)> Values = new();
                 internal bool HasLast;
+                internal int LastCheckedFrame;
                 internal int LastCrc;
                 internal Shader LastShader;
                 internal ExternalGeometryProgram LastProgram;
@@ -100,10 +101,16 @@ namespace URUI.Effect
                     entry = new Programs();
                     programs.Add(material, entry);
                 }
-                var crc = material.ComputeCRC();
+                var frame = Time.frameCount;
                 var matShader = material.shader;
+                if (entry.HasLast && entry.LastCheckedFrame == frame && entry.LastShader == matShader)
+                {
+                    return entry.LastProgram;
+                }
+                var crc = material.ComputeCRC();
                 if (entry.HasLast && entry.LastCrc == crc && entry.LastShader == matShader)
                 {
+                    entry.LastCheckedFrame = frame;
                     return entry.LastProgram;
                 }
                 var state = ReadProgramState(material);
@@ -113,6 +120,7 @@ namespace URUI.Effect
                     if (value.State.Equals(state))
                     {
                         entry.HasLast = true;
+                        entry.LastCheckedFrame = frame;
                         entry.LastCrc = crc;
                         entry.LastShader = matShader;
                         entry.LastProgram = value.Program;
@@ -126,6 +134,7 @@ namespace URUI.Effect
                 var program = CreateProgram(material);
                 entry.Values.Add((state, program));
                 entry.HasLast = true;
+                entry.LastCheckedFrame = frame;
                 entry.LastCrc = crc;
                 entry.LastShader = matShader;
                 entry.LastProgram = program;
@@ -206,8 +215,12 @@ namespace URUI.Effect
                         system.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
                         var mesh = new Mesh { name = "URUI particle mesh", hideFlags = HideFlags.HideAndDontSave };
                         mesh.MarkDynamic();
-                        var trails = new Mesh { name = "URUI particle trails", hideFlags = HideFlags.HideAndDontSave };
-                        trails.MarkDynamic();
+                        Mesh trails = null;
+                        if (system.trails.enabled)
+                        {
+                            trails = new Mesh { name = "URUI particle trails", hideFlags = HideFlags.HideAndDontSave };
+                            trails.MarkDynamic();
+                        }
                         Emitters.Add(new Emitter
                         {
                             System = system,
@@ -260,7 +273,10 @@ namespace URUI.Effect
                 foreach (var emitter in Emitters)
                 {
                     EffectObjectLifetime.Destroy(emitter.Mesh);
-                    EffectObjectLifetime.Destroy(emitter.Trails);
+                    if (emitter.Trails)
+                    {
+                        EffectObjectLifetime.Destroy(emitter.Trails);
+                    }
                 }
                 Emitters.Clear();
                 programs.Clear();
@@ -788,10 +804,10 @@ namespace URUI.Effect
                     var liveParticles = emitter.System.particleCount;
                     if (liveParticles == 0 && (!trailsEnabled || trailsModule.dieWithParticles))
                     {
-                        if (emitter.Count != 0 || emitter.Mesh.vertexCount != 0 || (trailsEnabled && emitter.Trails.vertexCount != 0))
+                        if (emitter.Count != 0 || emitter.Mesh.vertexCount != 0 || (trailsEnabled && emitter.Trails && emitter.Trails.vertexCount != 0))
                         {
                             emitter.Mesh.Clear(false);
-                            if (trailsEnabled)
+                            if (trailsEnabled && emitter.Trails)
                             {
                                 emitter.Trails.Clear(false);
                             }
@@ -811,13 +827,19 @@ namespace URUI.Effect
                     readTicks += Stopwatch.GetTimestamp() - start;
                     particleReads++;
                     start = Stopwatch.GetTimestamp();
-                    emitter.Renderer.BakeMesh(emitter.Mesh, state.Camera, true);
+                    const ParticleSystemBakeMeshOptions bakeOptions = ParticleSystemBakeMeshOptions.BakeRotationAndScale | ParticleSystemBakeMeshOptions.BakePosition;
+                    emitter.Renderer.BakeMesh(emitter.Mesh, state.Camera, bakeOptions);
                     bodyTicks += Stopwatch.GetTimestamp() - start;
                     bodyBakes++;
                     if (trailsEnabled)
                     {
+                        if (!emitter.Trails)
+                        {
+                            emitter.Trails = new Mesh { name = "URUI particle trails", hideFlags = HideFlags.HideAndDontSave };
+                            emitter.Trails.MarkDynamic();
+                        }
                         start = Stopwatch.GetTimestamp();
-                        emitter.Renderer.BakeTrailsMesh(emitter.Trails, state.Camera, true);
+                        emitter.Renderer.BakeTrailsMesh(emitter.Trails, state.Camera, bakeOptions);
                         trailTicks += Stopwatch.GetTimestamp() - start;
                         trailBakes++;
                     }
@@ -831,7 +853,7 @@ namespace URUI.Effect
                 }
                 ParticleCount += emitter.Count;
                 var bodyVerts = emitter.Mesh.vertexCount;
-                var trailVerts = trailsEnabled ? emitter.Trails.vertexCount : 0;
+                var trailVerts = trailsEnabled && emitter.Trails ? emitter.Trails.vertexCount : 0;
                 if (bodyVerts == 0 && trailVerts == 0)
                 {
                     continue;

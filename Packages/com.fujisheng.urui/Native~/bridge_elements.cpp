@@ -727,16 +727,6 @@ extern "C"
         return URUI_ERR_INTERNAL;
     }
 
-    int urui_element_trs(URUISurfaceHandle surfaceHandle, URUIDocumentHandle owner, uint64_t token, const float* values,
-                         int count)
-    {
-        if (count != 12)
-        {
-            return URUI_ERR_INVALID_ARG;
-        }
-        return urui_element_trs_ex(surfaceHandle, owner, token, values, count, 0);
-    }
-
     uint64_t urui_element_parent(URUISurfaceHandle surfaceHandle, URUIDocumentHandle owner, uint64_t token)
     try
     {
@@ -1284,21 +1274,104 @@ extern "C"
         return URUI_ERR_INTERNAL;
     }
 
-    int urui_element_visible_in_hierarchy(URUISurfaceHandle surfaceHandle, URUIDocumentHandle owner, uint64_t token)
+    int urui_element_fit_text(URUISurfaceHandle surfaceHandle, URUIDocumentHandle owner, uint64_t host_token,
+                              uint64_t content_token, float min_px, float max_px, float step_px, float* out_best_px,
+                              int* out_fits)
     try
     {
         SurfaceContext* surface = nullptr;
-        const int status = LookupSurface(surfaceHandle, surface, true, false);
+        const int status = LookupSurface(surfaceHandle, surface, true, true);
         if (status != URUI_OK)
         {
             return status;
         }
+        if (!out_best_px || !out_fits || !std::isfinite(min_px) || !std::isfinite(max_px) ||
+            !std::isfinite(step_px) || min_px <= 0.f || max_px < min_px || max_px > 4096.f || step_px < 0.f ||
+            step_px > 4096.f)
+        {
+            return URUI_ERR_INVALID_ARG;
+        }
+        *out_best_px = min_px;
+        *out_fits = 0;
+
         auto* document = ResolveDocument(*surface, owner);
-        auto* e = ResolveElement(*surface, owner, token);
-        return e && e->GetOwnerDocument() == document && e->IsVisible(true) ? URUI_OK : URUI_ABSENT;
+        auto* host = ResolveElement(*surface, owner, host_token);
+        auto* content = ResolveElement(*surface, owner, content_token);
+        if (!document || !host || !content)
+        {
+            return URUI_ERR_NOT_READY;
+        }
+        if (host->GetOwnerDocument() != document || content->GetOwnerDocument() != document ||
+            content->GetParentNode() != host)
+        {
+            return URUI_ERR_INVALID_ARG;
+        }
+        if (!surface->elementReferences.Attached(host, document) ||
+            !surface->elementReferences.Attached(content, document))
+        {
+            return URUI_ERR_NOT_READY;
+        }
+
+        ActiveSurfaceScope scope(surface);
+        // 先确保宿主尺寸是最新的，再评估内容尺寸。
+        document->UpdateDocument();
+        const auto hostSize = host->GetBox().GetSize(URUI::BoxArea::Content);
+        if (hostSize.x <= 0.f || hostSize.y <= 0.f)
+        {
+            return URUI_ABSENT;
+        }
+
+        auto measure = [&](float px) -> bool
+        {
+            content->SetProperty(URUI::PropertyId::FontSize, URUI::Property(px, URUI::Unit::PX));
+            document->UpdateDocument();
+            const float contentHeight = content->GetBox().GetSize(URUI::BoxArea::Border).y;
+            const float scrollWidth = content->GetScrollWidth();
+            return contentHeight <= hostSize.y + 0.2f && scrollWidth <= hostSize.x + 0.2f;
+        };
+
+        if (measure(max_px))
+        {
+            *out_best_px = max_px;
+            *out_fits = 1;
+            return URUI_OK;
+        }
+        if (!measure(min_px))
+        {
+            *out_best_px = min_px;
+            *out_fits = 0;
+            return URUI_OK;
+        }
+
+        float low = min_px;
+        float high = max_px;
+        float lastApplied = min_px;
+        const float tolerance = step_px > 0.f ? step_px : 0.2f;
+        for (int attempt = 0; attempt < 16 && (high - low) > tolerance; ++attempt)
+        {
+            const float mid = (low + high) * 0.5f;
+            lastApplied = mid;
+            if (measure(mid))
+            {
+                low = mid;
+            }
+            else
+            {
+                high = mid;
+            }
+        }
+
+        if (lastApplied != low)
+        {
+            measure(low);
+        }
+        *out_best_px = low;
+        *out_fits = 1;
+        return URUI_OK;
     }
     catch (...)
     {
+        EngineRuntime::SetThreadError("Native text fit failed");
         return URUI_ERR_INTERNAL;
     }
 

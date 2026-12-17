@@ -64,5 +64,16 @@ Shader "URUI/Premultiplied"
    float4 fragParamFast(v2f value):SV_Target {return UruiFragmentParametricFast(value);}
    ENDCG
   }
+  // Pass 4: Complete geometry + hardware-fast slots + uniform vertex color (vertex-hoisted sRGB->Linear).
+  Pass
+  {
+   CGPROGRAM
+   #pragma target 3.5
+   #pragma vertex vertCompleteLinear
+   #pragma fragment fragCompleteFastLinear
+   #include "PremultipliedProgram.cginc"
+   float4 fragCompleteFastLinear(completeOutput value):SV_Target {return UruiFragmentCompleteFastLinear(value);}
+   ENDCG
+  }
  }
 }

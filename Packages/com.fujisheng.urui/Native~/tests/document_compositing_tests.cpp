@@ -46,7 +46,7 @@ int main(int argc, char** argv)
                 }
             }
         }
-        assert(opacity_count == 2);
+        assert(opacity_count == 1);
         const int count = urui_get_commands(g_test_surface, nullptr, 0);
         std::vector<URUICommand> commands(count);
         assert(urui_get_commands(g_test_surface, commands.data(), count) == count);

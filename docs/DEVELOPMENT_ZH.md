@@ -2,7 +2,7 @@
 
 [English](DEVELOPMENT.md) | **中文**
 
-Unity 验证基线：**`6000.3.22f1`**。原生桥接协议：**`ABI14 / render-plan9 / element4 / 173 个导出`**。
+Unity 验证基线：**`6000.3.22f1`**。原生桥接协议：**`ABI15 / render-plan9 / element4 / 177 个导出`**。
 
 ## 1. 仓库结构
 
@@ -20,7 +20,7 @@ Unity 验证基线：**`6000.3.22f1`**。原生桥接协议：**`ABI14 / render-
 python3 Tools/build-native-platforms.py
 ```
 
-构建后会自动更新 `Runtime/Plugins/**` 与 `Packages/com.fujisheng.urui/Documentation~/PLUGINS.json` 中的源码哈希、二进制哈希与导出列表（当前为 173 个正式导出、`required_abi_version == 14`）。重新启动或重载对应 Unity 工程后加载新插件。
+构建后会自动更新 `Runtime/Plugins/**` 与 `Packages/com.fujisheng.urui/Documentation~/PLUGINS.json` 中的源码哈希、二进制哈希与导出列表（当前为 177 个正式导出、`required_abi_version == 15`）。重新启动或重载对应 Unity 工程后加载新插件。
 
 ## 3. 执行自动化回归验证
 

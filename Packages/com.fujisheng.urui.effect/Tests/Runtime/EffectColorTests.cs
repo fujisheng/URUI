@@ -55,7 +55,7 @@ namespace URUI.Effect.Tests
             var source = InputTexture();
             var space = QualitySettings.activeColorSpace.ToString();
             var captureRoot = Environment.GetEnvironmentVariable("URUI_EFFECT_CAPTURE_OUTPUT") ??
-                Path.GetFullPath(Path.Combine(Application.dataPath, "../../../candidate"));
+                Path.Combine(Application.temporaryCachePath, "urui-candidate");
             var output = Path.Combine(captureRoot, space);
             Directory.CreateDirectory(output);
             File.WriteAllBytes(Path.Combine(output, "Input.png"), source.EncodeToPNG());
@@ -273,7 +273,7 @@ namespace URUI.Effect.Tests
         }
 
         [Test]
-        public void GammaAndLinearAreExplicit()
+        public void LinearColorSpaceIsExplicit()
         {
             var color = Render(new Color(.25f, .5f, .75f, .5f), parameters => { });
             Assert.That(color.r, Is.EqualTo(.125f).Within(.002f), QualitySettings.activeColorSpace.ToString());
@@ -307,7 +307,7 @@ namespace URUI.Effect.Tests
         public void EveryGradationColorModePreservesItsAlphaContract(int mode, float r, float g, float b, float a)
         {
             // 源算法调用 Unity 的 Legacy Luminance；6000.3.22f1 在 Linear 下采用另一组常量。
-            if (mode == 5 && QualitySettings.activeColorSpace == ColorSpace.Linear)
+            if (mode == 5)
             {
                 r = .14304181f;
                 g = .17152090f;

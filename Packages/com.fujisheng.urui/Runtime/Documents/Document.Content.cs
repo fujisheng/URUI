@@ -15,6 +15,10 @@ namespace URUI.Documents
             internal uint Generation;
             internal uint LayoutVersion;
             internal ulong NativeLayoutVersion;
+            internal ulong NativeSyncVersion;
+            internal ulong NativeRenderVersion;
+            internal bool HasNativeVersionProof;
+            internal bool PendingLayoutElement;
             internal ulong RefRevision;
             internal ulong InvalidationSerial;
             internal NativeMethods.ElementRefreshStamp ObservedRefreshStamp;
@@ -46,6 +50,8 @@ namespace URUI.Documents
             {
                 // 初始化可以重入刷新；新包装器尚未被完整观察，先撤销整份文档的证明。
                 ObservedRefreshStamp = default;
+                HasNativeVersionProof = false;
+                PendingLayoutElement = true;
                 CachedUpdateHookCount = -1;
                 if (ElementSnapshot == null)
                 {

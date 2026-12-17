@@ -16,9 +16,9 @@ The quickest way to inspect URUI across all modules is the standalone URP showca
 
 Add local packages via **Window → Package Manager → + → Add package from disk...**:
 
-1. Required Core runtime: `Packages/com.fujisheng.urui/package.json` (`0.8.0-preview.1`)
-2. Optional visual FX / particles package: `Packages/com.fujisheng.urui.effect/package.json` (`0.5.0-preview.1`)
-3. Optional Editor Workbench & Agent HTTP v1: `Packages/com.fujisheng.urui.authoring/package.json` (`0.1.0-preview.1`)
+1. Required Core runtime: `Packages/com.fujisheng.urui/package.json` (`0.9.0-preview.1`)
+2. Optional visual FX / particles package: `Packages/com.fujisheng.urui.effect/package.json` (`0.6.0-preview.1`)
+3. Optional Editor Workbench & Agent HTTP v1: `Packages/com.fujisheng.urui.authoring/package.json` (`0.1.1-preview.1`)
 
 Then import the primary package sample:
 - Click **Tools → URUI → Open Tideglass Beacon Sample** (automatically imports `Samples~/Tideglass Beacon` and opens `Tideglass.unity`), or import **Hello URUI** / **Element Playground** / **Runtime Controls** via Package Manager.
@@ -76,6 +76,6 @@ URUI works out of the box across all three Unity **Active Input Handling** setti
 
 ## 5. Next Steps
 
-- Understand how `Surface`, `Document`, and `ABI14` work together: [Architecture Overview](ARCHITECTURE.md).
+- Understand how `Surface`, `Document`, and `ABI15` work together: [Architecture Overview](ARCHITECTURE.md).
 - Configure URP RenderGraph integration: [Render Pipeline & URP](RENDER_PIPELINE_URP.md).
 - Check supported CSS properties & HTML elements: [HTML/CSS Cheatsheet](HTML_CSS_CHEATSHEET.md).

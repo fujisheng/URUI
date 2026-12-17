@@ -9,6 +9,7 @@ namespace URUI.Internal.Hosting
     internal sealed partial class RenderHost
     {
         const uint LocalImageCoverage = 2;
+        const uint StaticImageCoverage = 4;
         const uint LayerDamage = 4;
         ulong scissoredLayer;
         Rect layerScissor;
@@ -128,7 +129,7 @@ namespace URUI.Internal.Hosting
         readonly Dictionary<ulong, (TextureDependency Dependency, ulong Version)> textureVersions = new();
         readonly List<ulong> removedTextureVersions = new();
 
-        static TextureDependency Depend(Texture t) => new TextureDependency
+        static TextureDependency Depend(Texture t, uint nativeRevision = 0) => new TextureDependency
         {
             texture = t,
             update = t.updateCount,
@@ -139,13 +140,14 @@ namespace URUI.Internal.Hosting
             v = t.wrapModeV,
             w = t.wrapModeW,
             bias = t.mipMapBias,
-            aniso = t.anisoLevel
+            aniso = t.anisoLevel,
+            nativeRevision = nativeRevision
         };
 
-        static bool Alive(TextureDependency d)
+        static bool Alive(TextureDependency d, uint nativeRevision = 0)
         {
             var t = d.texture;
-            return t && t.updateCount == d.update && t.width == d.width && t.height == d.height && t.filterMode == d.filter && t.wrapModeU == d.u && t.wrapModeV == d.v && t.wrapModeW == d.w && t.mipMapBias == d.bias && t.anisoLevel == d.aniso;
+            return t && t.updateCount == d.update && t.width == d.width && t.height == d.height && t.filterMode == d.filter && t.wrapModeU == d.u && t.wrapModeV == d.v && t.wrapModeW == d.w && t.mipMapBias == d.bias && t.anisoLevel == d.aniso && d.nativeRevision == nativeRevision;
         }
     }
 }

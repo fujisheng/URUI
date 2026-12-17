@@ -25,13 +25,14 @@ class TextureProtocol(unittest.TestCase):
 
     def setUp(self):
         self.assertEqual(self.fn("urui_texture_protocol_version", I)(), 1)
-        self.assertEqual(self.fn("urui_bridge_abi_version", I)(), 14)
+        self.assertEqual(self.fn("urui_bridge_abi_version", I)(), 15)
         self.assertEqual(self.fn("urui_element_api_version", I)(), 4)
         self.assertEqual(C.sizeof(Command), 48)
         self.external = self.fn("urui_document_register_external_texture", I, U, U, S, I, I, U)
         self.rgba = self.fn("urui_document_register_rgba_texture", I, U, U, S, I, I, P, I, P)
         self.unregister = self.fn("urui_document_unregister_texture", I, U, U, S)
         self.kind = self.fn("urui_get_texture_kind", I, U, U)
+        self.format = self.fn("urui_get_texture_format", I, U, U, P)
         self.info = self.fn("urui_get_texture_info", I, U, U, P, P, P)
         self.copy = self.fn("urui_copy_texture", I, U, U, P, I)
         self.exists = self.fn("urui_texture_exists", I, U, U)
@@ -255,10 +256,13 @@ class TextureProtocol(unittest.TestCase):
         for resource in generated:
             self.assertLess(resource, HIGH)
             self.assertEqual(self.kind(self.surface, resource), 1)
+            fmt = I(-1)
+            self.assertEqual(self.format(self.surface, resource, C.byref(fmt)), 1)
+            self.assertEqual(fmt.value, 1)
             width, height, size = self.dimensions(resource)
             self.assertGreater(width, 0)
             self.assertGreater(height, 0)
-            self.assertEqual(size, width * height * 4)
+            self.assertEqual(size, width * height)
             self.assertEqual(self.copy(self.surface, resource, (C.c_ubyte * size)(), size), 1)
 
     def test_context_teardown_invalidates_all_records_and_handles_missing_without_writes(self):

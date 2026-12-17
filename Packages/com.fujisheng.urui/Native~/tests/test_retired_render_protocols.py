@@ -19,11 +19,11 @@ retired = [
     'urui_set_style', 'urui_set_translate_scale_2d', 'urui_set_inner_html', 'urui_append_element',
     'urui_remove_element', 'urui_get_attribute_utf8', 'urui_get_text_utf8', 'urui_set_text',
     'urui_get_scroll_top', 'urui_set_pixel_style', 'urui_pop_event', 'urui_element_count',
-    'urui_element_ref_count',
+    'urui_element_ref_count', 'urui_element_trs', 'urui_element_visible_in_hierarchy',
 ]
 remaining = [name for name in retired if hasattr(lib, name)]
 assert not remaining, "Retired exports are still present: " + ", ".join(remaining)
-assert lib.urui_bridge_abi_version() == 14
+assert lib.urui_bridge_abi_version() == 15
 assert lib.urui_render_plan_version() == 9
 assert lib.urui_element_api_version() == 4
 print("Single render-plan ABI13/Plan9: retired exports absent")

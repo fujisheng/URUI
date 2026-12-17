@@ -2,7 +2,7 @@
 
 [中文说明](README_ZH.md)
 
-Standalone shader, transition, particle, and `SurfaceEffect` gallery package sample (`com.fujisheng.urui.effect` `0.5.0-preview.1`, compatible with `com.fujisheng.urui` `0.8.0-preview.1`, native protocol `ABI14 / render-plan9 / element4 / texture protocol v1`).
+Standalone shader, transition, particle, and `SurfaceEffect` gallery package sample (`com.fujisheng.urui.effect` `0.6.0-preview.1`, compatible with `com.fujisheng.urui` `0.9.0-preview.1`, native protocol `ABI15 / render-plan9 / element4 / texture protocol v1`).
 
 > Looking for the full interactive URP multi-module demo including Effect Atelier + Blind Box particles + 3D backdrop compositing? Open [`SampleProject/`](../../../../SampleProject) directly in Unity `6000.3.22f1`.
 

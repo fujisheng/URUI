@@ -8,7 +8,7 @@ namespace URUI.Effect.Tests
 {
     internal static class EffectHtmlFixtureAssets
     {
-        internal static float TargetChannel(float encoded) => QualitySettings.activeColorSpace == ColorSpace.Linear ? Mathf.GammaToLinearSpace(encoded) : encoded;
+        internal static float TargetChannel(float encoded) => Mathf.GammaToLinearSpace(encoded);
         internal static Document Create(GameObject host)
         {
             var surface = host.AddComponent<Surface>();

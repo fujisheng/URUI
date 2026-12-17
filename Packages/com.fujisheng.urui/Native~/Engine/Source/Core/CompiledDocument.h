@@ -24,6 +24,7 @@ namespace URUI
                               const PropertySpecification* rebind = nullptr);
     SharedPtr<const CompiledDocument> ReadCompiledDocumentCached(const byte* data, size_t size, String& error);
     void ClearCompiledDocumentCache();
+    size_t GetCompiledDocumentCacheBytes() noexcept;
     bool CompileTemplate(const String& html, const String& source, const byte* parent, size_t parent_size,
                          Vector<byte>& output, Vector<Diagnostic>& diagnostics);
     bool BuildCompiledDocument(ElementDocument& target, CompiledDocument&& compiled, Vector<Diagnostic>& diagnostics);

@@ -1,6 +1,7 @@
 #include <URUI/Core/ResourceContext.h>
 #include "ElementImage.h"
 #include "../DirectColorFilters.h"
+#include "../ElementEffects.h"
 #include "../ElementStyle.h"
 #include "../../../Include/URUI/Core/ComputedValues.h"
 #include "../../../Include/URUI/Core/ElementDocument.h"
@@ -100,6 +101,10 @@ namespace URUI
             tint_revision = revision;
         }
         parameters.tint = render_tint;
+        if (ElementEffects::CanFoldOpacity(this))
+        {
+            parameters.opacity = GetComputedValues().opacity();
+        }
         if (rect_source != RectSource::None)
         {
             const auto texture_dimensions = Vector2f(Math::Max(texture.GetDimensions(), Vector2i(1)));

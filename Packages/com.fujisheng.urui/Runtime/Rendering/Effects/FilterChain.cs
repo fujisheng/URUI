@@ -70,7 +70,10 @@ namespace URUI.Rendering.Effects
         RenderTexture sourceTarget;
         RenderTexture scratchTarget;
         RenderTexture destinationTarget;
+        RenderTexture scalarScratchA;
+        RenderTexture scalarScratchB;
         bool active;
+        internal bool HasScalarScratch => scalarScratchA && scalarScratchB;
         internal int ProcessingPasses
         {
             get;
@@ -88,13 +91,15 @@ namespace URUI.Rendering.Effects
         {
             Open(commands, quad, source, scratch, destination);
         }
-        internal void Open(CommandBuffer commands, Mesh quad, RenderTexture source, RenderTexture scratch, RenderTexture destination)
+        internal void Open(CommandBuffer commands, Mesh quad, RenderTexture source, RenderTexture scratch, RenderTexture destination, RenderTexture scalarA = null, RenderTexture scalarB = null)
         {
             this.commands = commands;
             this.quad = quad;
             sourceTarget = source;
             scratchTarget = scratch;
             destinationTarget = destination;
+            scalarScratchA = scalarA;
+            scalarScratchB = scalarB;
             Size = new Vector2Int(source.width, source.height);
             ProcessingPasses = 0;
             active = true;
@@ -118,14 +123,36 @@ namespace URUI.Rendering.Effects
                 throw new InvalidOperationException("滤镜录制范围已结束。");
             }
         }
+        internal Texture ScalarScratchTexture(int slot)
+        {
+            Require();
+            return slot == 0 ? scalarScratchA : scalarScratchB;
+        }
+        internal void DrawScalar(Material material, MaterialPropertyBlock properties, int pass, RenderTexture source, RenderTexture destination)
+        {
+            DrawTarget(material, properties, pass, source, destination);
+        }
         public void Draw(Material material, MaterialPropertyBlock properties, int pass, FilterBuffer source, FilterBuffer destination)
+        {
+            Require();
+            if (source == destination)
+            {
+                throw new ArgumentException("滤镜不能同时读取和写入同一目标。");
+            }
+            DrawTarget(material, properties, pass, TargetOf(source), TargetOf(destination));
+        }
+        void DrawTarget(Material material, MaterialPropertyBlock properties, int pass, RenderTexture src, RenderTexture dst)
         {
             Require();
             if (!material || properties == null)
             {
                 throw new ArgumentNullException(nameof(material));
             }
-            if (source == destination)
+            if (!src || !dst)
+            {
+                throw new ArgumentNullException(nameof(sourceTarget));
+            }
+            if (ReferenceEquals(src, dst))
             {
                 throw new ArgumentException("滤镜不能同时读取和写入同一目标。");
             }
@@ -133,8 +160,8 @@ namespace URUI.Rendering.Effects
             {
                 throw new ArgumentOutOfRangeException(nameof(pass));
             }
-            properties.SetTexture(inputTexId, TargetOf(source));
-            commands.SetRenderTarget(TargetOf(destination));
+            properties.SetTexture(inputTexId, src);
+            commands.SetRenderTarget(dst);
             commands.SetViewport(new Rect(0, 0, Size.x, Size.y));
             commands.SetViewProjectionMatrices(Matrix4x4.identity, Matrix4x4.Ortho(0, Size.x, Size.y, 0, -1, 1));
             ProcessingPasses++;
@@ -168,6 +195,8 @@ namespace URUI.Rendering.Effects
             sourceTarget = null;
             scratchTarget = null;
             destinationTarget = null;
+            scalarScratchA = null;
+            scalarScratchB = null;
         }
     }
 }

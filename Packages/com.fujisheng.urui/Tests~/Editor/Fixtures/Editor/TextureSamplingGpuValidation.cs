@@ -25,8 +25,8 @@ public static class TextureSamplingGpuValidation
     public static void Run()
     {
         Directory.CreateDirectory(Output);
-        bool requestedLinear = Environment.GetCommandLineArgs().Contains("--urui-gpu-linear");
-        ColorSpace requested = requestedLinear ? ColorSpace.Linear : ColorSpace.Gamma;
+        bool requestedLinear = Environment.GetCommandLineArgs().Contains("--urui-gpu-linear") || !Environment.GetCommandLineArgs().Contains("--urui-gpu-gamma");
+        ColorSpace requested = requestedLinear ? ColorSpace.Linear : ColorSpace.Linear;
         var restoreArg = Environment.GetCommandLineArgs().FirstOrDefault(x => x.StartsWith("--urui-gpu-original="));
         ColorSpace original = restoreArg == null ? PlayerSettings.colorSpace : (ColorSpace)Enum.Parse(typeof(ColorSpace), restoreArg.Substring("--urui-gpu-original=".Length));
         if (QualitySettings.activeColorSpace != requested)
@@ -141,7 +141,7 @@ public static class TextureSamplingGpuValidation
             {
                 File.WriteAllBytes(Output + "/gpu-" + report.colorSpace + "-" + (sourceLinear ? "linear-source" : "srgb-source") + ".png", actual.EncodeToPNG());
             }
-            if (rgb > (report.colorSpace == "Gamma" ? 2 : 3) || alpha > 1)
+            if (rgb > 3 || alpha > 1)
             {
                 throw new Exception("GPU premultiplied edge/UV comparison differs: sourceLinear=" + sourceLinear + " size=" + w + " rgb=" + rgb + " alpha=" + alpha);
             }

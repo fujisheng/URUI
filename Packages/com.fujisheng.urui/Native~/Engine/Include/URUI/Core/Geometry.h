@@ -35,6 +35,7 @@ namespace URUI
         Mesh Release(ReleaseMode mode = ReleaseMode::ReturnMesh);
 
         const Mesh& GetMesh() const;
+        bool MatchesMesh(const Mesh& other) const;
 
     private:
         Geometry(RenderManager* render_manager, StableVectorIndex resource_handle);

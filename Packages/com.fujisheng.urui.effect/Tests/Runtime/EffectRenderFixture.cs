@@ -77,7 +77,7 @@ namespace URUI.Effect.Tests
             Document.Images = new[] { new ImageAsset("input.png", Source) };
             Document.TextResources = new[] { new TextResource("/effect.css", UnityEngine.Resources.Load<TextAsset>("URUI.Effect/Effect")) };
             Output = Path.Combine(Environment.GetEnvironmentVariable("URUI_EFFECT_CAPTURE_OUTPUT") ??
-                Path.GetFullPath(Path.Combine(Application.dataPath, "../../../candidate")), QualitySettings.activeColorSpace.ToString());
+                Path.Combine(Application.temporaryCachePath, "urui-candidate"), QualitySettings.activeColorSpace.ToString());
             Directory.CreateDirectory(Output);
         }
         public ImageLease AcquireImage(ComputedImageValue image)

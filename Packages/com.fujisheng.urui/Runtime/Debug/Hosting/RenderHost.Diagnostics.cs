@@ -1,7 +1,6 @@
 #if URUI_DEBUG
 using System;
 using Unity.Profiling;
-using URUI.Internal.Diagnostics;
 using URUI.Internal.Interop;
 
 namespace URUI.Internal.Hosting
@@ -13,9 +12,6 @@ namespace URUI.Internal.Hosting
         public int detailedHostMode;
         public bool measureBridge;
         public bool phaseDiagnostics;
-        public bool skipDrawForDiagnosis;
-        public bool propertyDependencyDiagnostics;
-        public readonly PropertyDependencyCounter propertyDependencies = new PropertyDependencyCounter();
 
         public PhaseFrame LastPhase
         {
@@ -23,45 +19,15 @@ namespace URUI.Internal.Hosting
             private set;
         }
 
-        ApiFrame apiFrame;
-
-        public ApiFrame TakeApiFrame()
-        {
-            var result = apiFrame;
-            apiFrame = default;
-            return result;
-        }
-
         double textMilliseconds;
         double frameTextMilliseconds;
         int textCalls;
 
-        public int PropertyCalls
-        {
-            get;
-            private set;
-        }
-        public int PropertyWriteCalls
-        {
-            get;
-            private set;
-        }
-        public int PropertyReuseHits
-        {
-            get;
-            private set;
-        }
         public double UpdateMilliseconds
         {
             get;
             private set;
         }
-        public int DrawCommands
-        {
-            get;
-            private set;
-        }
-        int recordCallsThisFrame;
         static readonly ProfilerMarker propertyApiMarker = new ProfilerMarker("URUI.PropertyAPI");
         static readonly ProfilerMarker hostMarker = new ProfilerMarker("URUI.Host");
         static readonly ProfilerMarker inputMarker = new ProfilerMarker("URUI.Input");

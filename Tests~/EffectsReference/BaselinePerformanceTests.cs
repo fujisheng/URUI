@@ -12,8 +12,8 @@ using URUI.Elements;
 using URUI.Hosting;
 using URUI.Resources;
 using URUI.Rendering.Effects;
-using FUI.URUI.Effect;
-using FUI.URUI.Effect.Rendering;
+using URUI.Effect;
+using URUI.Effect.Rendering;
 
 namespace URUI.Effect.Reference
 {

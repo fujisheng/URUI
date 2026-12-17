@@ -6,16 +6,16 @@
 - 一个活动 Surface/原生上下文可承载多个独立 Document；节点与输入操作限主线程，需要 MainCamera。
 - 内置输入使用 Input Manager (Old) / Both；其他输入来源可设置 UseUnityInput=false 并使用 Surface.Input。
 - 图片通过 ImageAsset 借用或 ImageResolver 同步按需取得颜色 Texture2D（无需可读），字体仍需提供可读取且包含所需字形的文件。
-- 原生 ABI14 / render-plan9 / element4（173 个正式 C 导出），style4 / effect7 / filter3 / animation1 等协议保持独立版本校验；构建清单、哈希与支持矩阵见 [PLUGINS.json](PLUGINS.json)。
+- 原生 ABI15 / render-plan9 / element4（177 个正式 C 导出），style5 / effect8 / filter4 / animation2 等协议保持独立版本校验；构建清单、哈希与支持矩阵见 [PLUGINS.json](PLUGINS.json)。
 
 | 目标 | 已执行检查 | Unity 运行范围 |
 | --- | --- | --- |
-| macOS ARM64 | 架构、导出、协议版本、真实原生契约 | 本轮主工程 Metal Editor、独立 Gamma/Linear 运行套件及同插件哈希的 ARM64 IL2CPP Player；浏览器只验证共享作者文件的约定范围 |
+| macOS ARM64 | 架构、导出、协议版本、真实原生契约 | 本轮主工程 Metal Editor、独立 Linear 运行套件及同插件哈希的 ARM64 IL2CPP Player；浏览器只验证共享作者文件的约定范围 |
 | macOS x86_64 | 架构与全部正式导出 | 尚未运行 |
 | Windows x64 | DLL 架构与全部正式导出，使用 Windows Universal CRT | 尚未运行 |
 | Android ARM64 / x86_64 | ELF 架构、全部正式导出、API23+、16 KiB 对齐、静态 C++ 运行库 | 尚未运行或设备测试 |
 | iOS 设备 ARM64 | iphoneos SDK 编译、静态归档架构、正式导出与内嵌依赖核对 | 尚未运行或设备测试 |
-| WebGL wasm32 | 当前插件 Wasm 对象、全部 173 个正式导出；本轮为格式、导出与静态依赖验证，历史完整链接与多文档 Node 冒烟不作为本轮设备验收 | 当前插件尚未运行 Unity WebGL Player |
+| WebGL wasm32 | 当前插件 Wasm 对象、全部 177 个正式导出；本轮为格式、导出与静态依赖验证，历史完整链接与多文档 Node 冒烟不作为本轮设备验收 | 当前插件尚未运行 Unity WebGL Player |
 
 先前 SRP 图片提交生命周期的定向结果不代表完整 SRP 兼容，也不替代本轮控件验收。Linux、iOS 模拟器、HDRP、其他 Unity 版本及图形后端仍未验证；非 macOS ARM64 目标尚无本轮真实设备/Player 运行证据；每份候选编译/链接状态以清单为准。
 

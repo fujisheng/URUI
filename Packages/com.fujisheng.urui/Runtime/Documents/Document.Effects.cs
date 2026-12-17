@@ -183,7 +183,10 @@ namespace URUI.Documents
                 {
                     throw new NotSupportedException("固定参数图片程序需要声明 None 或 UIClock 时间源。");
                 }
-                return new(Input.preparedSource.Base?.Bounds ?? Input.geometry?.Bounds ?? Layout.Content, Size, time, timeInput == RenderTimeInput.UIClock ? clock : 0, (Input.borrowed ? 1u : 0u) | (!Input.borrowed ? 2u : 0u) | (sourceVersion.HasValue ? 4u : 0u), hasBoundFrame ? boundLayout.Style : null, boundValues == null ? default : boundValues.AsMemory(0, boundValueCount));
+                var ownedFormatFlags = !Input.borrowed && !sourceVersion.HasValue && Input.source is Texture2D sourceTexture
+                    ? (sourceTexture.format == TextureFormat.RGBAHalf ? 8u : sourceTexture.format == TextureFormat.R8 ? 16u : 0u)
+                    : 0u;
+                return new(Input.preparedSource.Base?.Bounds ?? Input.geometry?.Bounds ?? Layout.Content, Size, time, timeInput == RenderTimeInput.UIClock ? clock : 0, (Input.borrowed ? 1u : 0u) | (!Input.borrowed ? 2u : 0u) | (sourceVersion.HasValue ? 4u : 0u) | ownedFormatFlags, hasBoundFrame ? boundLayout.Style : null, boundValues == null ? default : boundValues.AsMemory(0, boundValueCount));
             }
             public void Dispose()
             {

@@ -2,7 +2,7 @@
 
 **English** | [中文](README_ZH.md)
 
-Version: `0.5.0-preview.1` · Requires Core: `0.8.0-preview.1` · Unity Baseline: `6000.3.22f1`
+Version: `0.6.0-preview.1` · Requires Core: `0.9.0-preview.1` · Unity Baseline: `6000.3.22f1`
 
 Declarative shaders, UI visual filters (`--urui-fx-*`), preset playback controllers, curved text layout (`ArcTextLayout`), vertex wave distortion (`WaveEffect`), off-screen texture surfaces (`TextureEffectSurface`), and declarative Unity particles (`<urui-particles>`) for URUI. No FUI or UGUI dependencies, and no separate native plugin binary.
 

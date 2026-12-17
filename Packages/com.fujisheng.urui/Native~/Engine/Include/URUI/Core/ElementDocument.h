@@ -96,12 +96,43 @@ namespace URUI
         {
             return layout_version;
         }
+        uint64_t GetSyncVersion() const noexcept
+        {
+            return sync_version;
+        }
+        void BumpSyncVersion() noexcept
+        {
+            if (!++sync_version)
+            {
+                ++sync_version;
+            }
+        }
         void BumpLayoutVersion() noexcept
         {
             if (!++layout_version)
             {
                 ++layout_version;
             }
+            BumpSyncVersion();
+        }
+        uint64_t GetRenderVersion() const noexcept
+        {
+            return render_version;
+        }
+        void BumpRenderVersion() noexcept
+        {
+            if (!++render_version)
+            {
+                ++render_version;
+            }
+        }
+        bool CanSkipSynchronizeGeometry() const noexcept
+        {
+            return native_idle_sync_version != 0 && native_idle_sync_version == sync_version;
+        }
+        void MarkSynchronizeGeometryComplete() noexcept
+        {
+            native_idle_sync_version = sync_version;
         }
         int GetBackdropFilterElementCount() const noexcept
         {
@@ -227,6 +258,8 @@ namespace URUI
         uint64_t compiled_identity = 0;
         uint64_t effect_structure_revision = 1;
         uint64_t layout_version = 1;
+        uint64_t sync_version = 1;
+        uint64_t render_version = 1;
         /// Searches forwards or backwards for a focusable element in the given subtree.
         Element* SearchFocusSubtree(Element* element, bool forward);
         /// Searches children of the given subtree for a focusable child.
@@ -283,6 +316,7 @@ namespace URUI
         int backdrop_filter_element_count = 0;
         // 0 表示尚未证明静态，最大值表示正在更新；只保存文档代际，不保存节点快照。
         uint64_t native_idle_update_revision = 0;
+        uint64_t native_idle_sync_version = 0;
 
         friend class URUI::Context;
         friend class URUI::Factory;

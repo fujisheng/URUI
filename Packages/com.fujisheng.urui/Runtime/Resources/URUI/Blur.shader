@@ -8,6 +8,7 @@ Shader "URUI/Blur" {
  float4 SampleV(float2 uv){return (uv.y>=0&&uv.y<=1)?tex2Dlod(_InputTex,float4(uv,0,0)):0;}
  float SampleHAlpha(float2 uv){return (uv.x>=0&&uv.x<=1)?tex2Dlod(_InputTex,float4(uv,0,0)).a:0;}
  float SampleVAlpha(float2 uv){return (uv.y>=0&&uv.y<=1)?tex2Dlod(_InputTex,float4(uv,0,0)).a:0;}
+ float SampleVRed(float2 uv){return (uv.y>=0&&uv.y<=1)?tex2Dlod(_InputTex,float4(uv,0,0)).r:0;}
 
  // _Blur: x=precomputed tap count (<=64), y=1/width, z=1/height, w=normalized center weight.
  float4 _Blur;
@@ -52,11 +53,11 @@ Shader "URUI/Blur" {
   }
   return sum;
  }
- // Scalar-alpha passes for drop-shadow (avoids 4-channel ALU when only alpha is consumed).
+ // Scalar-alpha passes for drop-shadow (write float4(sum,sum,sum,sum) to support RHalf R16_SFloat & RGBA).
  float4 HorizontalAlpha(Output input):SV_Target {
   float2 uv=input.uv;
   int tapCount=(int)(_Blur.x+.5);
-  if(tapCount<=0)return float4(0,0,0,tex2Dlod(_InputTex,float4(uv,0,0)).a);
+  if(tapCount<=0){float a=tex2Dlod(_InputTex,float4(uv,0,0)).a;return float4(a,a,a,a);}
   float sum=tex2Dlod(_InputTex,float4(uv,0,0)).a*_Blur.w;
   float stepX=_Blur.y;
   int fullPairs=tapCount>>1;
@@ -71,27 +72,27 @@ Shader "URUI/Blur" {
    float dx0=stepX*packed.x;
    sum+=(SampleHAlpha(float2(uv.x+dx0,uv.y))+SampleHAlpha(float2(uv.x-dx0,uv.y)))*packed.y;
   }
-  return float4(0,0,0,sum);
+  return float4(sum,sum,sum,sum);
  }
  float4 VerticalAlpha(Output input):SV_Target {
   float2 uv=input.uv;
   int tapCount=(int)(_Blur.x+.5);
-  if(tapCount<=0)return float4(0,0,0,tex2Dlod(_InputTex,float4(uv,0,0)).a);
-  float sum=tex2Dlod(_InputTex,float4(uv,0,0)).a*_Blur.w;
+  if(tapCount<=0){float r=tex2Dlod(_InputTex,float4(uv,0,0)).r;return float4(r,r,r,r);}
+  float sum=tex2Dlod(_InputTex,float4(uv,0,0)).r*_Blur.w;
   float stepY=_Blur.z;
   int fullPairs=tapCount>>1;
   [loop]for(int k=0;k<fullPairs;k++){
    float4 packed=_BlurTaps[k];
    float dy0=stepY*packed.x,dy1=stepY*packed.z;
-   sum+=(SampleVAlpha(float2(uv.x,uv.y+dy0))+SampleVAlpha(float2(uv.x,uv.y-dy0)))*packed.y;
-   sum+=(SampleVAlpha(float2(uv.x,uv.y+dy1))+SampleVAlpha(float2(uv.x,uv.y-dy1)))*packed.w;
+   sum+=(SampleVRed(float2(uv.x,uv.y+dy0))+SampleVRed(float2(uv.x,uv.y-dy0)))*packed.y;
+   sum+=(SampleVRed(float2(uv.x,uv.y+dy1))+SampleVRed(float2(uv.x,uv.y-dy1)))*packed.w;
   }
   if((tapCount&1)!=0){
    float4 packed=_BlurTaps[fullPairs];
    float dy0=stepY*packed.x;
-   sum+=(SampleVAlpha(float2(uv.x,uv.y+dy0))+SampleVAlpha(float2(uv.x,uv.y-dy0)))*packed.y;
+   sum+=(SampleVRed(float2(uv.x,uv.y+dy0))+SampleVRed(float2(uv.x,uv.y-dy0)))*packed.y;
   }
-  return float4(0,0,0,sum);
+  return float4(sum,sum,sum,sum);
  }
  ENDCG
  SubShader { Cull Off ZWrite Off ZTest Always Blend One Zero

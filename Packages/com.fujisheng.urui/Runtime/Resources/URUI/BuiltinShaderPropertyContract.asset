@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: BuiltinShaderPropertyContract
   m_EditorClassIdentifier:
   verifiedShader: {fileID: 4800000, guid: 363bad2991f66464e82161c025e0ff14, type: 3}
-  verifiedSourceHash: e72e926aec9fe2b8c663adbec0d346abe375ee2936acf7ea920438370af34c36
+  verifiedSourceHash: 15de8092322a6dae94a33e14c48a49b6ede71843488e5257691e5de005269f8c
   revision: 7

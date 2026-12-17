@@ -22,8 +22,7 @@ namespace URUI.Effect.PlayerValidation.Editor
             try
             {
                 var output=Environment.GetEnvironmentVariable("URUI_EFFECT_BUILD_OUTPUT")??throw new InvalidOperationException("Build output missing");
-                var linear=Environment.GetEnvironmentVariable("URUI_EFFECT_BUILD_LINEAR")=="1";
-                PlayerSettings.colorSpace=linear?ColorSpace.Linear:ColorSpace.Gamma;
+                PlayerSettings.colorSpace=ColorSpace.Linear;
                 PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone,ScriptingImplementation.IL2CPP);
                 PlayerSettings.SetIl2CppCompilerConfiguration(UnityEditor.Build.NamedBuildTarget.Standalone,Il2CppCompilerConfiguration.Release);
                 UnityEditor.OSXStandalone.UserBuildSettings.architecture=UnityEditor.Build.OSArchitecture.ARM64;

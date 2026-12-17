@@ -144,7 +144,7 @@ namespace URUI.Rendering.Effects
             commands.Clear();
             commands.SetRenderTarget(destination);
             commands.SetViewport(new Rect(0, 0, destination.width, destination.height));
-            commands.ClearRenderTarget(false, true, QualitySettings.activeColorSpace == ColorSpace.Linear ? background.linear : background);
+            commands.ClearRenderTarget(false, true, background.linear);
             commands.SetViewProjectionMatrices(Matrix4x4.identity, Matrix4x4.Ortho(0, destination.width, destination.height, 0, -1, 1));
             var paint = paintContexts.Open(null, commands, transform, default, false);
             var render = new EffectRenderContext(paint, mesh, frame, _ => throw new NotSupportedException("预览效果不能订阅文档提交。"));

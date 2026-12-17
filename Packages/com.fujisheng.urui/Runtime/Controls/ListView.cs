@@ -8,7 +8,7 @@ using URUI.Events;
 namespace URUI.Controls
 {
     /// <summary>
-    /// 固定行高的虚拟列表；只创建可见区域及前后一行，行在文档内复用。
+    /// 虚拟列表组件：默认定高纵向模式兼容既有行为，同时通过 <see cref="VirtualListLayout"/> 支持横向、多列网格与变高条目。
     /// </summary>
     public class ListView : ScrollView
     {
@@ -18,7 +18,9 @@ namespace URUI.Controls
             internal int Index = -1;
             internal int BindingVersion;
             internal Action<Element, int> Unbind;
+            internal float WrittenLeft = float.NaN;
             internal float WrittenTop = float.NaN;
+            internal float WrittenWidth = float.NaN;
             internal float WrittenHeight = float.NaN;
             internal bool Selected;
             internal readonly Dictionary<int, int> PressedVersions = new Dictionary<int, int>();
@@ -26,15 +28,22 @@ namespace URUI.Controls
         readonly List<Row> rows = new List<Row>();
         readonly Dictionary<int, Row> activeByIndex = new Dictionary<int, Row>();
         readonly List<Row> recyclable = new List<Row>();
+        readonly VirtualListLayout layout = new VirtualListLayout();
         IList items;
         float itemHeight = 24;
+        float crossItemExtent = float.NaN;
+        int laneCount = 1;
+        float mainGap;
+        float crossGap;
+        VirtualListOrientation orientation = VirtualListOrientation.Vertical;
+        Func<int, float> getItemExtent;
         int selectedIndex = -1;
         bool refreshing;
         bool hasRenderedRange;
         int lastCount = -1;
         int lastFirst = -1;
-        int lastVisible = -1;
-        float lastTotalHeight = float.NaN;
+        int lastEnd = -1;
+        float lastTotalExtent = float.NaN;
         float lastItemHeight = float.NaN;
         /// <summary>
         /// 文档工厂构造入口。
@@ -42,6 +51,7 @@ namespace URUI.Controls
         protected internal ListView(ElementContext context) : base(context) { }
 
         internal override bool HasUpdateHook => true;
+        internal override bool StretchContentWidth => orientation == VirtualListOrientation.Vertical;
         /// <summary>
         /// 数据源；设置会重建行。原地修改后调用 RefreshItems。
         /// </summary>
@@ -104,6 +114,132 @@ namespace URUI.Controls
 
                 itemHeight = value;
                 Rebuild();
+            }
+        }
+        /// <summary>
+        /// 主滚动轴方向，默认纵向。
+        /// </summary>
+        public VirtualListOrientation Orientation
+        {
+            get
+            {
+                RequireValid();
+                return orientation;
+            }
+            set
+            {
+                RequireValid();
+                if (orientation != value)
+                {
+                    orientation = value;
+                    Rebuild();
+                }
+            }
+        }
+        /// <summary>
+        /// 交叉轴列数（纵向）或行数（横向），默认为 1。
+        /// </summary>
+        public int LaneCount
+        {
+            get
+            {
+                RequireValid();
+                return laneCount;
+            }
+            set
+            {
+                RequireValid();
+                if (value < 1)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value));
+                }
+                if (laneCount != value)
+                {
+                    laneCount = value;
+                    Rebuild();
+                }
+            }
+        }
+        /// <summary>
+        /// 主轴条目间距（像素）。
+        /// </summary>
+        public float MainGap
+        {
+            get
+            {
+                RequireValid();
+                return mainGap;
+            }
+            set
+            {
+                RequireValid();
+                ElementStyle.RequireFinite(value);
+                if (mainGap != value)
+                {
+                    mainGap = value;
+                    Rebuild();
+                }
+            }
+        }
+        /// <summary>
+        /// 交叉轴轨道间距（像素）。
+        /// </summary>
+        public float CrossGap
+        {
+            get
+            {
+                RequireValid();
+                return crossGap;
+            }
+            set
+            {
+                RequireValid();
+                ElementStyle.RequireFinite(value);
+                if (crossGap != value)
+                {
+                    crossGap = value;
+                    Rebuild();
+                }
+            }
+        }
+        /// <summary>
+        /// 可选交叉轴固定尺寸（横向模式或多列网格建议使用；NaN 表示单列 100% 铺满）。
+        /// </summary>
+        public float CrossItemExtent
+        {
+            get
+            {
+                RequireValid();
+                return crossItemExtent;
+            }
+            set
+            {
+                RequireValid();
+                if (!float.IsNaN(value) && (!float.IsFinite(value) || value <= 0f))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value));
+                }
+                if (!Equals(crossItemExtent, value))
+                {
+                    crossItemExtent = value;
+                    Rebuild();
+                }
+            }
+        }
+        /// <summary>
+        /// 可选按索引提供变长主轴尺寸回调；为空时使用 FixedItemHeight 定长 O(1) 模式。
+        /// </summary>
+        public Func<int, float> GetItemExtent
+        {
+            get => getItemExtent;
+            set
+            {
+                RequireValid();
+                if (!ReferenceEquals(getItemExtent, value))
+                {
+                    getItemExtent = value;
+                    Rebuild();
+                }
             }
         }
         /// <summary>
@@ -172,7 +308,8 @@ namespace URUI.Controls
             try
             {
                 hasRenderedRange = false;
-                lastTotalHeight = float.NaN;
+                lastTotalExtent = float.NaN;
+                layout.ResetVariableExtents();
                 activeByIndex.Clear();
                 recyclable.Clear();
                 foreach (var row in rows)
@@ -200,12 +337,22 @@ namespace URUI.Controls
         public void ScrollToItem(int index)
         {
             RequireValid();
-            if (index < 0 || index >= (items?.Count ?? 0))
+            int count = items?.Count ?? 0;
+            if (index < 0 || index >= count)
             {
                 throw new ArgumentOutOfRangeException(nameof(index));
             }
 
-            ScrollOffset = new Vector2(ScrollOffset.x, index * itemHeight);
+            SyncLayout(count, false);
+            var vp = HasLayout ? ViewportRect : default;
+            float vpMain = orientation == VirtualListOrientation.Vertical ? vp.height : vp.width;
+            float cur = orientation == VirtualListOrientation.Vertical ? ScrollOffset.y : ScrollOffset.x;
+            float target = vpMain > 0f
+                ? layout.GetScrollOffsetForItem(index, vpMain, cur, true)
+                : (index / laneCount) * Mathf.Max(0.001f, itemHeight + mainGap);
+            ScrollOffset = orientation == VirtualListOrientation.Vertical
+                ? new Vector2(ScrollOffset.x, target)
+                : new Vector2(target, ScrollOffset.y);
             if (IsValid && !Document.HasPendingInvalidation)
             {
                 RefreshVisible(false);
@@ -218,6 +365,34 @@ namespace URUI.Controls
         {
             base.OnUpdate();
             RefreshVisible(false);
+        }
+
+        void SyncLayout(int count, bool refreshVariableExtents)
+        {
+            layout.Orientation = orientation;
+            layout.ItemCount = count;
+            layout.LaneCount = laneCount;
+            layout.FixedItemExtent = itemHeight;
+            var crossFallback = HasLayout ? (orientation == VirtualListOrientation.Vertical ? ViewportRect.width : ViewportRect.height) : itemHeight;
+            var resolvedCross = !float.IsNaN(crossItemExtent) ? crossItemExtent : Mathf.Max(1f, crossFallback);
+            layout.CrossItemExtent = resolvedCross;
+            layout.MainGap = mainGap;
+            layout.CrossGap = crossGap;
+            if (getItemExtent != null)
+            {
+                if (refreshVariableExtents || !layout.HasVariableExtents)
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        float ext = getItemExtent(i);
+                        layout.SetItemExtent(i, ext > 0f && float.IsFinite(ext) ? ext : itemHeight);
+                    }
+                }
+            }
+            else if (layout.HasVariableExtents)
+            {
+                layout.ResetVariableExtents();
+            }
         }
 
         void RefreshVisible(bool rebind)
@@ -234,24 +409,48 @@ namespace URUI.Controls
             }
 
             int count = items?.Count ?? 0;
-            float totalHeight = count * itemHeight;
-            if (!float.IsFinite(totalHeight))
+            SyncLayout(count, rebind);
+            var vp = ViewportRect;
+            float viewportMain = orientation == VirtualListOrientation.Vertical ? vp.height : vp.width;
+            float scrollMain = orientation == VirtualListOrientation.Vertical ? ScrollOffset.y : ScrollOffset.x;
+            VirtualListRange range;
+            if (viewportMain > 0f)
             {
-                throw new InvalidOperationException("列表总高度超出可表示范围。");
+                range = layout.ComputeVisibleRange(scrollMain, viewportMain);
+            }
+            else
+            {
+                int fallbackEnd = Mathf.Min(count, 2 * laneCount);
+                range = new VirtualListRange(0, fallbackEnd, layout.TotalContentExtent);
             }
 
-            int visible = Mathf.Min(count, Mathf.Max(0, Mathf.CeilToInt(ViewportRect.height / itemHeight)) + 2);
-            int first = Mathf.Clamp(Mathf.FloorToInt(ScrollOffset.y / itemHeight) - 1, 0, Mathf.Max(0, count - visible));
-            if (!rebind && hasRenderedRange && count == lastCount && first == lastFirst && visible == lastVisible
-                && totalHeight == lastTotalHeight && itemHeight == lastItemHeight && rows.Count == visible)
+            float totalExtent = range.TotalContentExtent;
+            if (!float.IsFinite(totalExtent))
+            {
+                throw new InvalidOperationException("列表总尺寸超出可表示范围。");
+            }
+
+            int first = range.StartIndex;
+            int end = range.EndIndex;
+            int visible = range.VisibleCount;
+            if (!rebind && hasRenderedRange && count == lastCount && first == lastFirst && end == lastEnd
+                && totalExtent == lastTotalExtent && itemHeight == lastItemHeight && rows.Count == visible)
             {
                 return;
             }
 
-            if (lastTotalHeight != totalHeight)
+            if (lastTotalExtent != totalExtent)
             {
-                ContentContainer.Style.Height = totalHeight;
-                lastTotalHeight = totalHeight;
+                if (orientation == VirtualListOrientation.Vertical)
+                {
+                    ContentContainer.Style.Height = totalExtent;
+                }
+                else
+                {
+                    ContentContainer.Style.Width = totalExtent;
+                    ContentContainer.Style.Height = Length.Percent(100);
+                }
+                lastTotalExtent = totalExtent;
             }
 
             hasRenderedRange = false;
@@ -261,7 +460,6 @@ namespace URUI.Controls
             {
                 activeByIndex.Clear();
                 recyclable.Clear();
-                int end = first + visible;
                 for (int i = 0; i < rows.Count; i++)
                 {
                     var row = rows[i];
@@ -287,21 +485,13 @@ namespace URUI.Controls
                     }
                 }
 
+                bool stretchCross = orientation == VirtualListOrientation.Vertical && laneCount == 1 && float.IsNaN(crossItemExtent);
                 for (int index = first; index < end; index++)
                 {
-                    float top = index * itemHeight;
+                    var rect = layout.GetItemRect(index);
                     if (activeByIndex.TryGetValue(index, out var kept))
                     {
-                        if (kept.WrittenTop != top)
-                        {
-                            kept.Element.Style.Top = top;
-                            kept.WrittenTop = top;
-                        }
-                        if (kept.WrittenHeight != itemHeight)
-                        {
-                            kept.Element.Style.Height = itemHeight;
-                            kept.WrittenHeight = itemHeight;
-                        }
+                        ApplyRowRect(kept, rect, stretchCross);
                         continue;
                     }
 
@@ -327,7 +517,10 @@ namespace URUI.Controls
 
                         row = new Row { Element = element };
                         element.Style.Position = Position.Absolute;
-                        element.Style.Width = Length.Percent(100);
+                        if (stretchCross)
+                        {
+                            element.Style.Width = Length.Percent(100);
+                        }
                         element.RegisterCallback<PointerDownEvent>(evt => row.PressedVersions[evt.PointerId] = row.BindingVersion);
                         element.RegisterCallback<PointerCancelEvent>(evt => row.PressedVersions.Remove(evt.PointerId));
                         element.RegisterCallback<ClickEvent>(evt =>
@@ -374,16 +567,7 @@ namespace URUI.Controls
                         row.Element.Text = items[index]?.ToString() ?? "";
                     }
 
-                    if (row.WrittenTop != top)
-                    {
-                        row.Element.Style.Top = top;
-                        row.WrittenTop = top;
-                    }
-                    if (row.WrittenHeight != itemHeight)
-                    {
-                        row.Element.Style.Height = itemHeight;
-                        row.WrittenHeight = itemHeight;
-                    }
+                    ApplyRowRect(row, rect, stretchCross);
                 }
                 if (selectedIndex >= count)
                 {
@@ -398,7 +582,7 @@ namespace URUI.Controls
                 RefreshSelection();
                 lastCount = count;
                 lastFirst = first;
-                lastVisible = visible;
+                lastEnd = end;
                 lastItemHeight = itemHeight;
                 hasRenderedRange = true;
             }
@@ -408,6 +592,29 @@ namespace URUI.Controls
                 recyclable.Clear();
                 refreshing = false;
                 Document.EndControlUpdate();
+            }
+        }
+        static void ApplyRowRect(Row row, VirtualListItemRect rect, bool stretchCross)
+        {
+            if (!stretchCross && row.WrittenLeft != rect.X)
+            {
+                row.Element.Style.Left = rect.X;
+                row.WrittenLeft = rect.X;
+            }
+            if (row.WrittenTop != rect.Y)
+            {
+                row.Element.Style.Top = rect.Y;
+                row.WrittenTop = rect.Y;
+            }
+            if (!stretchCross && row.WrittenWidth != rect.Width)
+            {
+                row.Element.Style.Width = rect.Width;
+                row.WrittenWidth = rect.Width;
+            }
+            if (row.WrittenHeight != rect.Height)
+            {
+                row.Element.Style.Height = rect.Height;
+                row.WrittenHeight = rect.Height;
             }
         }
         void RefreshSelection()
@@ -467,6 +674,7 @@ namespace URUI.Controls
             MakeItem = null;
             BindItem = null;
             UnbindItem = null;
+            getItemExtent = null;
             SelectionChanged = null;
             ItemChosen = null;
             base.OnInvalidated();

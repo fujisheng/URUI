@@ -2,7 +2,6 @@
 #define URUI_PREMULTIPLIED_COLOR_INCLUDED
 float4 UruiLinearizePremultipliedColor(float4 color)
 {
- #ifndef UNITY_COLORSPACE_GAMMA
  // URUI premultiplies sRGB vertex colors. GammaToLinearSpace(c/a)*a cancels one multiply by a.
  if (color.a > 0)
  {
@@ -13,7 +12,6 @@ float4 UruiLinearizePremultipliedColor(float4 color)
  {
   color.rgb = 0;
  }
- #endif
  return color;
 }
 #endif

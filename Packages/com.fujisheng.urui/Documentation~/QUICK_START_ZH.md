@@ -1,6 +1,6 @@
 # 快速开始
 
-对应 Core `0.8.0-preview.1`。先按[安装](INSTALL_ZH.md)准备 Unity 6000.3.22f1、Camera、配套原生插件与 Input Manager (Old/Both)。
+对应 Core `0.9.0-preview.1`。先按[安装](INSTALL_ZH.md)准备 Unity 6000.3.22f1、Camera、配套原生插件与 Input Manager (Old/Both)。
 
 ## 运行潮汐信标
 

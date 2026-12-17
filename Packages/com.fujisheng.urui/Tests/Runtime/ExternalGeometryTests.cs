@@ -454,9 +454,9 @@ namespace URUI.Tests
         [UnityTest]
         public IEnumerator OffscreenCallbackPreservesParentColorQuantization()
         {
-            if (QualitySettings.activeColorSpace != ColorSpace.Linear || !SystemInfo.supportsMemorylessTextures)
+            if (!SystemInfo.supportsMemorylessTextures)
             {
-                Assert.Ignore("需要Linear及原生memoryless附件。");
+                Assert.Ignore("需要原生memoryless附件。");
             }
             camera.targetTexture = null;
             target.Release();
@@ -628,9 +628,9 @@ namespace URUI.Tests
         public IEnumerator ContextPreservesQueuedUnknownGeometryVersions() => VerifyQueued(true, true);
         void PrepareSharedQueue()
         {
-            if (QualitySettings.activeColorSpace != ColorSpace.Linear || !SystemInfo.supportsMemorylessTextures)
+            if (!SystemInfo.supportsMemorylessTextures)
             {
-                Assert.Ignore("需要Linear及原生memoryless附件。");
+                Assert.Ignore("需要原生memoryless附件。");
             }
             camera.targetTexture = null;
             target.Release();

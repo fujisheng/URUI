@@ -1,6 +1,6 @@
 # Quick Start
 
-Matches Core `0.8.0-preview.1`. Complete the environment prerequisites in [Installation](INSTALL.md) (Unity `6000.3.22f1`, Camera, matching native plugin, and `Input Manager (Old / Both)`).
+Matches Core `0.9.0-preview.1`. Complete the environment prerequisites in [Installation](INSTALL.md) (Unity `6000.3.22f1`, Camera, matching native plugin, and `Input Manager (Old / Both)`).
 
 ## Run Tideglass Beacon
 

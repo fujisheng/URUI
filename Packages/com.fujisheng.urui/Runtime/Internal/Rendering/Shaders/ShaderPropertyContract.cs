@@ -11,21 +11,21 @@ namespace URUI.Internal.Rendering.Shaders
     internal sealed class ShaderPropertyContract : ScriptableObject
     {
         public const string BuiltinPath = "Packages/com.fujisheng.urui/Runtime/Resources/URUI/Premultiplied.shader";
-        public const string BuiltinHash = "e72e926aec9fe2b8c663adbec0d346abe375ee2936acf7ea920438370af34c36";
+        public const string BuiltinHash = "15de8092322a6dae94a33e14c48a49b6ede71843488e5257691e5de005269f8c";
         public const string SamplingPath = "Packages/com.fujisheng.urui/Runtime/Resources/URUI/BorrowedTextureSampling.cginc";
-        public const string SamplingHash = "6be8f2a2c386995fe04e9db3b252920dbd320f704122d43b015b7f34dd4a816a";
+        public const string SamplingHash = "ea1b67ae85d4d7d71397882bba82bd8ca6e6156c7eab2cb337891ff83b3be883";
         public const string ColorPath = "Packages/com.fujisheng.urui/Runtime/Resources/URUI/PremultipliedColor.cginc";
-        public const string ColorHash = "3b4c1d6e177a437e5a048be72a9851228eddd495efb603822fbfae79430bd4fb";
+        public const string ColorHash = "c63c609d8640da93c26d76383c81c427acde4d6c05b920b4a8cb51c923426947";
         public const string PalettePath = "Packages/com.fujisheng.urui/Runtime/Resources/URUI/PremultipliedPalette.cginc";
-        public const string PaletteHash = "34be457bba1aa52391a11ca82838cc8e1945a159ebd25c32f7664a0ffed88037";
+        public const string PaletteHash = "af55f2d6e51c32ebc26cb00b96454c054bd71eb307db8e950de938b5dfbd07cd";
         public const string ParametersPath = "Packages/com.fujisheng.urui/Runtime/Resources/URUI/RenderParameters.cginc";
         public const string ParametersHash = "0df621c72f3d7a1144f9c9e66678772e3d7b8e7125b976e077187d8551ee2472";
         public const string CssColorPath = "Packages/com.fujisheng.urui/Runtime/Resources/URUI/CssColorOps.cginc";
-        public const string CssColorHash = "4820705e4b07286d6edad8eb44be8deb0fb4984ff99d306211c988540edcb85f";
+        public const string CssColorHash = "8946a9308021301dc7685be617b7260e98d967997504b072b097112d087402f2";
         public const string MaskPath = "Packages/com.fujisheng.urui/Runtime/Resources/URUI/DirectMask.cginc";
-        public const string MaskHash = "3fb5d296c1f448ce1a79cea5f2b84334e40c5f5a349ea933ddc25e5606214c37";
+        public const string MaskHash = "85b20c67c0c133e54e2ab43fb11f368ac087559a0ddaee3e99a7b09c97292dd9";
         public const string ProgramPath = "Packages/com.fujisheng.urui/Runtime/Resources/URUI/PremultipliedProgram.cginc";
-        public const string ProgramHash = "2e80dbd97f66e23351aeed1b8ee3b18caa2fea54eca7f7572bc817908ab4577a";
+        public const string ProgramHash = "d0748b34fe6e1cf1c792836b196fda9ff2e6e5bc4ff279cdbe43a10e80619163";
         [SerializeField]
         Shader verifiedShader;
         [SerializeField]

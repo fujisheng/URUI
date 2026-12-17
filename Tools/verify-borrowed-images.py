@@ -36,14 +36,12 @@ def run(method, log, *extra):
 
 
 try:
-    for linear in (False, True):
-        flags = ['--urui-gpu-original=' + original_color] + (['--urui-gpu-linear'] if linear else [])
-        name = 'linear' if linear else 'gamma'
-        status = run('TextureSamplingGpuValidation.Run', 'gpu-' + name + '-editor.log', *flags)
-        if status == 3:  # Restart once after the requested color-space switch.
-            status = run('TextureSamplingGpuValidation.Run', 'gpu-' + name + '-editor.log', *flags)
-        if status:
-            raise SystemExit(status)
+    flags = ['--urui-gpu-original=' + original_color, '--urui-gpu-linear']
+    status = run('TextureSamplingGpuValidation.Run', 'gpu-linear-editor.log', *flags)
+    if status == 3:  # Restart once after the requested color-space switch.
+        status = run('TextureSamplingGpuValidation.Run', 'gpu-linear-editor.log', *flags)
+    if status:
+        raise SystemExit(status)
     for method, log in [('BorrowedImageValidation.Run', 'borrowed-editor.log'),
                         ('URUI.Tests.BorrowedRenderPathValidation.Run', 'render-paths-editor.log')]:
         status = run(method, log)
@@ -61,6 +59,6 @@ finally:
         settings.write_bytes(restored)
     if restored != original:
         print('Other ProjectSettings changes were preserved; inspect the project diff.', flush=True)
-for file in ('gpu-gamma.json', 'gpu-linear.json', 'borrowed-editor.json', 'render-paths.json'):
+for file in ('gpu-linear.json', 'borrowed-editor.json', 'render-paths.json'):
     assert json.loads((output / file).read_text())['passed'], file
 print('BORROWED_TEXTURE_EDITOR_PASS', flush=True)

@@ -378,7 +378,7 @@ namespace
 int main(int argc, char** argv)
 {
     assert(argc == 2);
-    assert(urui_bridge_abi_version() == 14);
+    assert(urui_bridge_abi_version() == 15);
     TestInPlaceSwapPreservesDomInlineStyleAndScroll();
     TestStrictValidationRollback();
     TestUaAndRuntimeAddStyleSheetOrder();

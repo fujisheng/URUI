@@ -633,17 +633,34 @@ namespace URUI.Documents
                 return;
             }
 
+            var selected = content;
+            var surfaceHandle = SurfaceHandle;
+            var hasPendingLayout = selected.PendingLayoutElement ||
+                (selected.PendingSubtreeLayoutVersions != null && selected.PendingSubtreeLayoutVersions.Count > 0);
             if (layout)
             {
                 LayoutVersion++;
-                content.PendingSubtreeLayoutVersions?.Clear();
+                selected.PendingSubtreeLayoutVersions?.Clear();
+                selected.PendingLayoutElement = false;
             }
 
-            var selected = content;
-            var surfaceHandle = SurfaceHandle;
             var initialStamp = ReadRefreshStamp(surfaceHandle);
             selected.RefRevision = initialStamp.References;
-            var reuseObserved = selected.ObservedRefreshStamp.Matches(initialStamp);
+            ulong natLayout = 0;
+            ulong natSync = 0;
+            ulong natRender = 0;
+            var hasNativeVersions = layout &&
+                NativeMethods.urui_document_state_versions(surfaceHandle, selected.Handle, out natLayout, out natSync, out natRender) == NativeStatus.Ok;
+            var refsUnchanged = selected.ObservedRefreshStamp.Reusable &&
+                initialStamp.References == selected.ObservedRefreshStamp.References;
+            var docUnchanged = hasNativeVersions &&
+                refsUnchanged &&
+                selected.HasNativeVersionProof &&
+                !hasPendingLayout &&
+                natLayout == selected.NativeLayoutVersion &&
+                natSync == selected.NativeSyncVersion &&
+                natRender == selected.NativeRenderVersion;
+            var reuseObserved = selected.ObservedRefreshStamp.Matches(initialStamp) || docUnchanged;
             var cachedHooks = selected.CachedUpdateHookCount;
             if (reuseObserved && cachedHooks >= 0 && (!layout || cachedHooks == 0))
             {
@@ -652,6 +669,7 @@ namespace URUI.Documents
             var ownsHookPublication = cachedHooks != UpdatingHookSet;
             // 只有完整成功、且没有变化的布局刷新才能发布新证明。
             selected.ObservedRefreshStamp = default;
+            selected.HasNativeVersionProof = false;
             selected.CachedUpdateHookCount = UpdatingHookSet;
             var completed = false;
             var publishedHooks = false;
@@ -704,6 +722,13 @@ namespace URUI.Documents
                     if (reusedAll)
                     {
                         selected.ObservedRefreshStamp = initialStamp;
+                        if (hasNativeVersions)
+                        {
+                            selected.NativeLayoutVersion = natLayout;
+                            selected.NativeSyncVersion = natSync;
+                            selected.NativeRenderVersion = natRender;
+                            selected.HasNativeVersionProof = true;
+                        }
                         if (ownsHookPublication && selected.CachedUpdateHookCount == UpdatingHookSet)
                         {
                             selected.CachedUpdateHookCount = cachedHooks;
@@ -794,6 +819,14 @@ namespace URUI.Documents
                 if (!sweep && current && initialStamp.Matches(finalStamp) && (layout || reuseObserved))
                 {
                     selected.ObservedRefreshStamp = finalStamp;
+                    if (layout &&
+                        NativeMethods.urui_document_state_versions(surfaceHandle, selected.Handle, out var endLayout, out var endSync, out var endRender) == NativeStatus.Ok)
+                    {
+                        selected.NativeLayoutVersion = endLayout;
+                        selected.NativeSyncVersion = endSync;
+                        selected.NativeRenderVersion = endRender;
+                        selected.HasNativeVersionProof = true;
+                    }
                     if (cacheUpdateHooks && selected.CachedUpdateHookCount == UpdatingHookSet &&
                         snapshot.Count == selected.Elements.Count && ReferenceEquals(selected.ElementSnapshot, snapshot.Array))
                     {
@@ -808,6 +841,7 @@ namespace URUI.Documents
                 if (!completed)
                 {
                     selected.ObservedRefreshStamp = default;
+                    selected.HasNativeVersionProof = false;
                 }
                 // 重入会共享暂存尾部；没有独占发布的外层或内层均不能留下那份证明。
                 if (!publishedHooks)

@@ -32,6 +32,17 @@ namespace URUI
         return render_manager->GetMesh(geometry);
     }
 
+    bool RenderManagerAccess::MatchesMesh(RenderManager* render_manager, const Geometry& geometry, const Mesh& other)
+    {
+        return render_manager->MatchesMesh(geometry, other);
+    }
+
+    bool RenderManagerAccess::UpdateCallbackTexture(RenderManager* render_manager, const CallbackTexture& texture,
+                                                    Span<const byte> source, Vector2i dimensions)
+    {
+        return render_manager->UpdateCallbackTexture(texture, source, dimensions);
+    }
+
     bool RenderManagerAccess::ReleaseTexture(RenderManager* render_manager, const String& texture_source)
     {
         return render_manager->ReleaseTexture(texture_source);

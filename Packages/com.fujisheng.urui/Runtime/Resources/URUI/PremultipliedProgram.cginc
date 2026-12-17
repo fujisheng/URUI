@@ -100,10 +100,24 @@
    {
     return UruiSamplePalette(value.uv, value.slot, 0) * UruiLinearizePremultipliedColor(value.color);
    }
-   // Hardware-fast-only Complete pass (all slots proven kind 2/3/4: zero Load, zero software filter, minimal VGPRs).
+   // Hardware-fast-only Complete pass (all slots proven kind 2/3/4/6: zero Load, zero software filter, minimal VGPRs).
    float4 UruiFragmentCompleteFast(completeOutput value)
    {
     return UruiSamplePaletteFast(value.uv, value.slot) * UruiLinearizePremultipliedColor(value.color);
+   }
+   // Complete + hardware-fast + all uniform per-primitive vertex color: sRGB->Linear hoisted to vertex shader.
+   completeOutput vertCompleteLinear(completeInput value)
+   {
+    completeOutput result;
+    result.position = UnityObjectToClipPos(value.vertex);
+    result.uv = value.uv;
+    result.slot = value.source.x;
+    result.color = UruiLinearizePremultipliedColor(value.color);
+    return result;
+   }
+   float4 UruiFragmentCompleteFastLinear(completeOutput value)
+   {
+    return UruiSamplePaletteFast(value.uv, value.slot) * value.color;
    }
 
 #endif

@@ -18,6 +18,8 @@ namespace URUI
 
         StableVectorIndex CreateTexture(CallbackTextureFunction&& callback);
         void ReleaseTexture(RenderInterface* render_interface, StableVectorIndex callback_index);
+        bool UpdateTexture(RenderInterface* render_interface, StableVectorIndex callback_index,
+                           Span<const byte> source, Vector2i dimensions);
 
         Vector2i GetDimensions(RenderManager* render_manager, RenderInterface* render_interface,
                                StableVectorIndex callback_index);

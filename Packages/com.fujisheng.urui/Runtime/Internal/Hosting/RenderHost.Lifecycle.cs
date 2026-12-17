@@ -25,6 +25,12 @@ namespace URUI.Internal.Hosting
             }
 
             startupAttempted = true;
+            if (QualitySettings.activeColorSpace != ColorSpace.Linear)
+            {
+                Debug.LogError("URUI requires Linear color space.");
+                enabled = false;
+                return;
+            }
             if (!shader)
             {
                 shader = UnityResources.Load<Shader>("URUI/Premultiplied");

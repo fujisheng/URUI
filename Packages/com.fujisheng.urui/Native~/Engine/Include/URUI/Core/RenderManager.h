@@ -116,6 +116,8 @@ namespace URUI
 
         void GetTextureSourceList(StringList& source_list) const;
         const Mesh& GetMesh(const Geometry& geometry) const;
+        bool MatchesMesh(const Geometry& geometry, const Mesh& other) const;
+        bool UpdateCallbackTexture(const CallbackTexture& texture, Span<const byte> source, Vector2i dimensions);
 
         void ReleaseAllTextures();
         void ReleaseAllCompiledGeometry();
@@ -129,6 +131,12 @@ namespace URUI
         {
             Mesh mesh;
             CompiledGeometryHandle handle = {};
+            uint64_t hash1 = 0;
+            uint64_t hash2 = 0;
+            uint32_t vertex_count = 0;
+            uint32_t index_count = 0;
+            TextureSampling texture_sampling = TextureSampling::Clamp;
+            bool mesh_released = false;
         };
 
         RenderInterface* render_interface = nullptr;

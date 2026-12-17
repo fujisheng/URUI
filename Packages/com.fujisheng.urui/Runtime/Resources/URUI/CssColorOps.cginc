@@ -8,9 +8,7 @@ void UruiCssBeginStraight(float4 color, out float3 rgb, out float a)
     if (a > 1e-6)
     {
         rgb = color.rgb / a;
-        #ifndef UNITY_COLORSPACE_GAMMA
         rgb = LinearToGammaSpace(rgb);
-        #endif
     }
     else
     {
@@ -49,9 +47,7 @@ void UruiCssStepStraight(inout float3 rgb, inout float a, int mode, float amount
 
 float4 UruiCssEndStraight(float3 rgb, float a)
 {
-    #ifndef UNITY_COLORSPACE_GAMMA
     rgb = a > 1e-6 ? GammaToLinearSpace(rgb) : 0;
-    #endif
     return float4(rgb * a, a);
 }
 #endif

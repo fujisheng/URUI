@@ -10,7 +10,10 @@
 #include "../../Include/URUI/Core/Profiling.h"
 #include "../../Include/URUI/Core/StyleSheet.h"
 #include "ElementStyle.h"
+#include "../../Include/URUI/Core/ElementText.h"
+#include "Elements/ElementImage.h"
 #include "../../Include/URUI/Core/RenderManager.h"
+#include <typeinfo>
 
 namespace URUI
 {
@@ -45,10 +48,80 @@ namespace URUI
         return direct_image;
     }
 
+    bool ElementEffects::CanFoldOpacity(Element* element)
+    {
+        if (!element)
+        {
+            return false;
+        }
+        const ComputedValues& computed = element->GetComputedValues();
+        if (computed.opacity() >= 1.f || computed.opacity() < 0.f)
+        {
+            return false;
+        }
+        if (element->GetNumChildren(true) != 0)
+        {
+            return false;
+        }
+        if (computed.has_filter() || computed.has_backdrop_filter() || computed.has_mask_image() ||
+            computed.has_decorator() || computed.has_box_shadow())
+        {
+            return false;
+        }
+        if ((computed.border_top_width() > 0 && computed.border_top_color().alpha > 0) ||
+            (computed.border_right_width() > 0 && computed.border_right_color().alpha > 0) ||
+            (computed.border_bottom_width() > 0 && computed.border_bottom_color().alpha > 0) ||
+            (computed.border_left_width() > 0 && computed.border_left_color().alpha > 0))
+        {
+            return false;
+        }
+        for (const auto id : {PropertyId::Decorator, PropertyId::BackgroundImage, PropertyId::BorderImageSource,
+                              PropertyId::MaskImage, PropertyId::URUIMaskImage})
+        {
+            const Property* property = element->GetStyle()->GetLocalPropertyWithResolvedVariables(id);
+            if (property && property->unit == Unit::DECORATOR)
+            {
+                const auto decorators_ptr = property->Get<DecoratorsPtr>();
+                if (decorators_ptr && !decorators_ptr->list.empty())
+                {
+                    return false;
+                }
+            }
+        }
+        const auto* effect_property = element->GetProperty(PropertyId::ElementEffect);
+        const auto effect_name = effect_property ? effect_property->Get<String>() : String();
+        if (!effect_name.empty() && effect_name != "none")
+        {
+            return false;
+        }
+        if (urui_dynamic_cast<const ElementImage*>(element) != nullptr)
+        {
+            if (computed.background_color().alpha != 0)
+            {
+                return false;
+            }
+            const auto* image_effect = element->GetProperty(PropertyId::ImageEffect);
+            const auto image_effect_name = image_effect ? image_effect->Get<String>() : String();
+            return image_effect_name.empty() || image_effect_name == "none";
+        }
+        if (urui_dynamic_cast<const ElementText*>(element) != nullptr)
+        {
+            return false;
+        }
+        // 仅纯叶子容器要素可将 opacity 无损折叠进精确浮点着色倍率中。
+        return typeid(*element) == typeid(Element);
+    }
+
     void ElementEffects::InstanceEffects()
     try
     {
         IsDirectImage();
+        const bool fold_opacity = CanFoldOpacity(element);
+        if (fold_opacity != opacity_folded)
+        {
+            effects_dirty = true;
+            element->DirtyNativeRendering();
+        }
         if (!effects_dirty)
         {
             return;
@@ -56,6 +129,7 @@ namespace URUI
 
         effects_dirty = false;
         effects_data_dirty = true;
+        opacity_folded = fold_opacity;
 
         URUI_ZoneScopedC(0xB22222);
         ReleaseEffects();
@@ -69,7 +143,7 @@ namespace URUI
         }
 
         const ComputedValues& computed = element->GetComputedValues();
-        if (computed.opacity() < 1.f)
+        if (computed.opacity() < 1.f && !fold_opacity)
         {
             opacity_filter = render_manager->CompileFilter(
                 "opacity", Dictionary{{"value", Variant(computed.opacity())}},

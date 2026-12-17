@@ -2,7 +2,7 @@
 
 [English](README.md) | **中文**
 
-当前版本：`0.5.0-preview.1` · 依赖 Core：`0.8.0-preview.1` · Unity 基线：`6000.3.22f1`
+当前版本：`0.6.0-preview.1` · 依赖 Core：`0.9.0-preview.1` · Unity 基线：`6000.3.22f1`
 
 为 URUI 提供声明式 Shader 效果（`--urui-fx-*`）、可复用预设与时间线播放（`EffectPreset` / `EffectController`）、圆弧排版（`ArcTextLayout`）、网格水波（`WaveEffect`）、离屏材质表面（`TextureEffectSurface`）以及声明式粒子节点（`<urui-particles>`）。不依赖 FUI 或 UGUI，也无需额外原生插件。
 

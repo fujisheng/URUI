@@ -28,6 +28,7 @@ namespace URUI
     class ElementScroll;
     class ElementStyle;
     class LayoutEngine;
+    class ElementEffects;
     class ContainerBox;
     class InlineLevelBox;
     class ReplacedBox;
@@ -866,6 +867,7 @@ namespace URUI
         friend class URUI::ReplacedBox;
         friend class URUI::LayoutEngine;
         friend class URUI::ElementScroll;
+        friend class URUI::ElementEffects;
         friend URUI_CORE_API void URUI::ReleaseFontResources();
     };
 

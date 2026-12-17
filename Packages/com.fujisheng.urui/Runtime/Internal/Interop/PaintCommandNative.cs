@@ -14,13 +14,6 @@ namespace URUI.Internal.Interop
 
     internal static partial class NativeMethods
     {
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct ColorFilterNative
-        {
-            internal int Kind;
-            internal float Value;
-        }
-
         [DllImport(NativeLibrary.Name, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int urui_effect_api_version();
 
@@ -38,12 +31,6 @@ namespace URUI.Internal.Interop
             [MarshalAs(UnmanagedType.LPUTF8Str)] string effect,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string property,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string directValue);
-
-        [DllImport(NativeLibrary.Name, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern int urui_paint_color_filters(ulong surface, ulong shader, [Out] ColorFilterNative[] filters, int capacity);
-
-        [DllImport(NativeLibrary.Name, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern int urui_element_visible_in_hierarchy(ulong surface, ulong documentHandle, ulong token);
 
         [DllImport(NativeLibrary.Name, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int urui_get_paint_commands(ulong surface, [Out] PaintCommandNative[] commands, int capacity);

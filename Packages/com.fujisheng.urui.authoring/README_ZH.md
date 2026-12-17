@@ -2,7 +2,7 @@
 
 [English](README.md) | **中文**
 
-当前版本：`0.1.0-preview.1` · 仅限 Editor 程序集（`URUI.Authoring.Editor`）· Unity 基线：`6000.3.22f1`
+当前版本：`0.1.1-preview.1` · 仅限 Editor 程序集（`URUI.Authoring.Editor`）· Unity 基线：`6000.3.22f1`
 
 提供面向 URUI 的源码保真可视化工作台、Play 模式实时节点检查器、多轨序列动画编辑器（`*.urui-sequence.json`），以及供 AI Coding Agent 调用的本机 HTTP v1 接口。全部代码位于 Editor 程序集，零运行时包体入侵。
 

@@ -113,18 +113,17 @@ float4 UruiSamplePalette(float2 uv, float slot, int sampling)
         {
             return UruiSampleSlotLevel(slotIdx, float2(uv.x, 1.0 - uv.y));
         }
-        if (borrowed > 4.5)
+        if (borrowed > 4.5 && borrowed < 5.5)
         {
             float4 c = UruiSampleSlotLevel(slotIdx, float2(uv.x, 1.0 - uv.y));
             if (c.a >= 0.999999) return c;
             if (c.a <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
         }
-#ifdef UNITY_COLORSPACE_GAMMA
-        if (borrowed < 0.5)
+        if (borrowed > 5.5)
         {
-            return UruiSampleSlotLevel(slotIdx, uv);
+            float a = UruiSampleSlotLevel(slotIdx, uv).r;
+            return float4(a, a, a, a);
         }
-#endif
     }
     int x0, x1, y0, y1;
     float fx, fy;
@@ -134,7 +133,7 @@ float4 UruiSamplePalette(float2 uv, float slot, int sampling)
     return UruiFilterLoadedQuad(t00, t10, t01, t11, borrowed, fx, fy);
 }
 
-// Hardware-only palette sampler for CompleteFast pass (all slots proven kind 2/3/4; zero Load/lerp).
+// Hardware-only palette sampler for CompleteFast pass (all slots proven kind 2/3/4/6; zero Load/lerp).
 float4 UruiSamplePaletteFast(float2 uv, float slot)
 {
     int slotIdx = (int)(slot + 0.5);
@@ -143,13 +142,13 @@ float4 UruiSamplePaletteFast(float2 uv, float slot)
     {
         return float4(1.0, 1.0, 1.0, 1.0);
     }
-    float2 sampleUv = borrowed > 3.5 ? float2(uv.x, 1.0 - uv.y) : uv;
+    if (borrowed > 5.5)
+    {
+        float a = UruiSampleSlotLevel(slotIdx, uv).r;
+        return float4(a, a, a, a);
+    }
+    float2 sampleUv = (borrowed > 3.5 && borrowed < 5.5) ? float2(uv.x, 1.0 - uv.y) : uv;
     return UruiSampleSlotLevel(slotIdx, sampleUv);
-}
-
-float4 UruiSamplePalette(float2 uv, float slot)
-{
-    return UruiSamplePalette(uv, slot, 0);
 }
 
 #endif

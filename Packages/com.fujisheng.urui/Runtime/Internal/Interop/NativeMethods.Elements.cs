@@ -129,9 +129,6 @@ namespace URUI.Internal.Interop
             [MarshalAs(UnmanagedType.LPUTF8Str)] string property, int red, int green, int blue, int alpha);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern int urui_element_trs(ulong surface, ulong documentHandle, ulong token, [In] float[] values, int count);
-
-        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern unsafe int urui_element_trs_ex(ulong surface, ulong documentHandle, ulong token, float* values, int count, int preserveOrigin);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
@@ -192,6 +189,11 @@ namespace URUI.Internal.Interop
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int urui_element_attached(ulong surface, ulong documentHandle, ulong token);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int urui_element_fit_text(ulong surface, ulong documentHandle,
+            ulong hostToken, ulong contentToken, float minPx, float maxPx, float stepPx,
+            out float bestPx, out int fits);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int urui_element_pop_click(ulong surface, ulong documentHandle, out ulong target);

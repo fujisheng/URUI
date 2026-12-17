@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using UnityEngine;
 using UnityEngine.Rendering;
 using URUI.Elements;
 using URUI.Rendering;
+using URUI.Styles;
 
 namespace URUI.Effect
 {
@@ -13,15 +13,50 @@ namespace URUI.Effect
     /// </summary>
     public sealed class StrokePainter : IDisposable
     {
+        static readonly RenderParameterLayout layout = new(1, new RenderParameterField[]
+        {
+            new(new StylePropertyDefinition("--urui-line-width", StyleValueType.Pixels), 0, originOffset: 1, optional: true)
+        });
+        static Material sharedMaterial;
+        static ExternalGeometryProgram sharedProgram;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            if (sharedMaterial)
+            {
+                URUI.Effect.Rendering.EffectObjectLifetime.Destroy(sharedMaterial);
+            }
+            sharedMaterial = null;
+            sharedProgram = null;
+        }
+
+        static ExternalGeometryProgram AcquireSharedProgram()
+        {
+            if (!sharedMaterial)
+            {
+                var shader = UnityEngine.Resources.Load<Shader>("URUI.Effect/Stroke") ?? throw new InvalidOperationException("缺少线段绘制shader。");
+                sharedMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                var descriptor = new RenderProgramDescriptor(RenderTextureEncoding.TextureDeclared, RenderColorSpace.Active, RenderColorSpace.Active,
+                    RenderAlpha.Premultiplied, RenderBlendDomain.Active, BlendMode.One, BlendMode.OneMinusSrcAlpha,
+                    RenderTargetCapability.Hdr, RenderSampling.LocalAddressing, RenderGeometry.Local);
+                sharedProgram = new ExternalGeometryProgram(sharedMaterial, descriptor, positionComponents: 2);
+            }
+            return sharedProgram;
+        }
+
         readonly Element element;
         Mesh mesh;
-        Material material;
+        ExternalGeometryProgram program;
         IDisposable registration;
         Vector2[] endpoints = Array.Empty<Vector2>();
-        Color[] colors = Array.Empty<Color>();
+        Color32[] colors = Array.Empty<Color32>();
+        int endpointCount;
+        int segmentCount;
         readonly List<Vector3> meshVertices = new();
-        readonly List<Color> meshColors = new();
+        readonly List<Color32> meshColors = new();
         readonly List<int> meshIndices = new();
+        ulong geometryVersion = 1;
         bool dirty = true;
         bool disposed;
         float width;
@@ -31,11 +66,10 @@ namespace URUI.Effect
             this.element = element ?? throw new ArgumentNullException(nameof(element));
             try
             {
-                var shader = UnityEngine.Resources.Load<Shader>("URUI.Effect/Stroke") ?? throw new InvalidOperationException("缺少线段绘制shader。");
-                material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                program = AcquireSharedProgram();
                 mesh = new Mesh { name = "URUI strokes", hideFlags = HideFlags.HideAndDontSave };
                 mesh.MarkDynamic();
-                registration = element.Document.AttachPainter(element, "strokes", Paint, Release);
+                registration = element.Document.AttachGeometryProvider(element, "strokes", Paint, release: Release, parameters: layout);
             }
             catch
             {
@@ -57,52 +91,69 @@ namespace URUI.Effect
             {
                 throw new ArgumentException("每条线段必须有两个端点和一个颜色。");
             }
-            var next = new Vector2[points.Count];
-            var nextColors = new Color[segmentColors.Count];
-            for (var i = 0; i < next.Length; i++)
+            int nextEndpoints = points.Count;
+            int nextSegments = segmentColors.Count;
+            if (endpoints.Length < nextEndpoints)
+            {
+                endpoints = new Vector2[nextEndpoints];
+            }
+            if (colors.Length < nextSegments)
+            {
+                colors = new Color32[nextSegments];
+            }
+            for (var i = 0; i < nextEndpoints; i++)
             {
                 var point = points[i];
                 if (!float.IsFinite(point.x) || !float.IsFinite(point.y))
                 {
                     throw new ArgumentOutOfRangeException(nameof(points));
                 }
-                next[i] = point;
+                endpoints[i] = point;
             }
-            for (var i = 0; i < nextColors.Length; i++)
+            for (var i = 0; i < nextSegments; i++)
             {
                 var color = segmentColors[i];
                 if (!float.IsFinite(color.r) || !float.IsFinite(color.g) || !float.IsFinite(color.b) || !float.IsFinite(color.a))
                 {
                     throw new ArgumentOutOfRangeException(nameof(segmentColors));
                 }
-                nextColors[i] = color;
+                colors[i] = color;
             }
-            endpoints = next;
-            colors = nextColors;
+            endpointCount = nextEndpoints;
+            segmentCount = nextSegments;
             dirty = true;
         }
 
-        void Paint(ElementPaintContext context)
+        void Paint(ExternalGeometryContext context)
         {
-            var raw = element.ResolvedStyle.Get("--urui-line-width") ?? "1px";
-            var span = raw.AsSpan();
-            if (span.EndsWith("px".AsSpan(), StringComparison.OrdinalIgnoreCase))
+            if (context.IsClippedOut)
             {
-                span = span.Slice(0, span.Length - 2);
+                return;
             }
-            if (!float.TryParse(span, NumberStyles.Float, CultureInfo.InvariantCulture, out var requested) || !float.IsFinite(requested) || requested <= 0)
+            var param = context.Parameters[0];
+            float requested;
+            if (param.y <= 0.5f)
             {
-                throw new InvalidOperationException("--urui-line-width 必须为有限的正px长度。");
+                requested = 1f;
+            }
+            else
+            {
+                requested = param.x;
+                if (!float.IsFinite(requested) || requested <= 0)
+                {
+                    throw new InvalidOperationException("--urui-line-width 必须为有限的正px长度。");
+                }
             }
             if (dirty || requested != width)
             {
                 width = requested;
                 BuildMesh();
                 dirty = false;
+                geometryVersion = geometryVersion == ulong.MaxValue ? 1UL : geometryVersion + 1UL;
             }
             if (mesh.vertexCount > 0)
             {
-                context.DrawMesh(mesh, material, Matrix4x4.identity);
+                context.Draw(new ExternalGeometryInput(mesh, geometryVersion), program, Matrix4x4.identity);
             }
         }
 
@@ -111,8 +162,8 @@ namespace URUI.Effect
             meshVertices.Clear();
             meshColors.Clear();
             meshIndices.Clear();
-            int expectedVertices = colors.Length * 4;
-            int expectedIndices = colors.Length * 6;
+            int expectedVertices = segmentCount * 4;
+            int expectedIndices = segmentCount * 6;
             if (meshVertices.Capacity < expectedVertices)
             {
                 meshVertices.Capacity = expectedVertices;
@@ -125,7 +176,7 @@ namespace URUI.Effect
             {
                 meshIndices.Capacity = expectedIndices;
             }
-            for (var i = 0; i < colors.Length; i++)
+            for (var i = 0; i < segmentCount; i++)
             {
                 var from = endpoints[i * 2];
                 var to = endpoints[i * 2 + 1];
@@ -167,11 +218,7 @@ namespace URUI.Effect
                 URUI.Resources.GpuRetirement.DestroyOwnedObject(mesh);
                 mesh = null;
             }
-            if (material)
-            {
-                URUI.Resources.GpuRetirement.DestroyOwnedObject(material);
-                material = null;
-            }
+            program = null;
         }
         public void Dispose()
         {

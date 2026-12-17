@@ -5,9 +5,53 @@
 #include "../../Include/URUI/Core/RenderInterface.h"
 #include "../../Include/URUI/Core/SystemInterface.h"
 #include "TextureDatabase.h"
+#include <cstring>
 
 namespace URUI
 {
+    namespace
+    {
+        uint32_t CanonicalFloatBits(float value) noexcept
+        {
+            if (value == 0.0f)
+            {
+                return 0u;
+            }
+            uint32_t bits = 0;
+            std::memcpy(&bits, &value, sizeof(bits));
+            return bits;
+        }
+
+        void MixU64(uint64_t& h1, uint64_t& h2, uint64_t value) noexcept
+        {
+            h1 = (h1 ^ value) * 1099511628211ull;
+            h2 ^= value + 0x9e3779b97f4a7c15ull + (h2 << 6) + (h2 >> 2);
+            h2 *= 0xbf58476d1ce4e5b9ull;
+        }
+
+        void ComputeMeshFingerprint(const Mesh& mesh, uint64_t& out_h1, uint64_t& out_h2) noexcept
+        {
+            uint64_t h1 = 14695981039346656037ull;
+            uint64_t h2 = 0x517cc1b727220a95ull;
+            MixU64(h1, h2, uint64_t(mesh.texture_sampling));
+            MixU64(h1, h2, uint64_t(mesh.vertices.size()));
+            MixU64(h1, h2, uint64_t(mesh.indices.size()));
+            for (const auto& v : mesh.vertices)
+            {
+                MixU64(h1, h2, (uint64_t(CanonicalFloatBits(v.position.x)) << 32) | CanonicalFloatBits(v.position.y));
+                const uint32_t colorBits = uint32_t(v.colour.red) | (uint32_t(v.colour.green) << 8) |
+                                           (uint32_t(v.colour.blue) << 16) | (uint32_t(v.colour.alpha) << 24);
+                MixU64(h1, h2, colorBits);
+                MixU64(h1, h2, (uint64_t(CanonicalFloatBits(v.tex_coord.x)) << 32) | CanonicalFloatBits(v.tex_coord.y));
+            }
+            for (int idx : mesh.indices)
+            {
+                MixU64(h1, h2, uint64_t(uint32_t(idx)));
+            }
+            out_h1 = h1;
+            out_h2 = h2;
+        }
+    }
 
     RenderManager::RenderManager(RenderInterface* render_interface)
         : render_interface(render_interface), texture_database(MakeUnique<TextureDatabase>())
@@ -230,7 +274,12 @@ namespace URUI
 
     StableVectorIndex RenderManager::InsertGeometry(Mesh&& mesh)
     {
-        return geometry_list.insert(GeometryData{std::move(mesh), CompiledGeometryHandle{}});
+        GeometryData data;
+        data.vertex_count = static_cast<uint32_t>(mesh.vertices.size());
+        data.index_count = static_cast<uint32_t>(mesh.indices.size());
+        data.texture_sampling = mesh.texture_sampling;
+        data.mesh = std::move(mesh);
+        return geometry_list.insert(std::move(data));
     }
 
     CompiledGeometryHandle RenderManager::GetCompiledGeometryHandle(StableVectorIndex index)
@@ -244,10 +293,24 @@ namespace URUI
         if (!geometry.handle && !geometry.mesh.indices.empty())
         {
             URUI_ZoneScopedNC("CompileGeometry", 0x1E60D2);
+            geometry.vertex_count = static_cast<uint32_t>(geometry.mesh.vertices.size());
+            geometry.index_count = static_cast<uint32_t>(geometry.mesh.indices.size());
+            geometry.texture_sampling = geometry.mesh.texture_sampling;
             geometry.handle = render_interface->CompileGeometry(geometry.mesh.vertices, geometry.mesh.indices);
-            if (geometry.handle && geometry.mesh.texture_sampling != TextureSampling::Clamp)
+            if (geometry.handle)
             {
-                render_interface->SetGeometryTextureSampling(geometry.handle, geometry.mesh.texture_sampling);
+                if (geometry.mesh.texture_sampling != TextureSampling::Clamp)
+                {
+                    render_interface->SetGeometryTextureSampling(geometry.handle, geometry.mesh.texture_sampling);
+                }
+                if (render_interface->ReleasesSourceMeshAfterCompile())
+                {
+                    // 桥接渲染器已保有编译后的几何与边界，释放 RenderManager 中重复持有的 CPU 网格副本。
+                    ComputeMeshFingerprint(geometry.mesh, geometry.hash1, geometry.hash2);
+                    Vector<Vertex>().swap(geometry.mesh.vertices);
+                    Vector<int>().swap(geometry.mesh.indices);
+                    geometry.mesh_released = true;
+                }
             }
 
             if (!geometry.handle)
@@ -311,6 +374,39 @@ namespace URUI
     {
         URUI_ASSERT(geometry.render_manager == this && geometry.resource_handle != geometry.InvalidHandle());
         return geometry_list[geometry.resource_handle].mesh;
+    }
+
+    bool RenderManager::MatchesMesh(const Geometry& geometry, const Mesh& other) const
+    {
+        if (geometry.render_manager != this || geometry.resource_handle == geometry.InvalidHandle())
+        {
+            return false;
+        }
+        const GeometryData& data = geometry_list[geometry.resource_handle];
+        if (!data.mesh_released)
+        {
+            return data.mesh == other;
+        }
+        if (data.vertex_count != other.vertices.size() || data.index_count != other.indices.size() ||
+            data.texture_sampling != other.texture_sampling)
+        {
+            return false;
+        }
+        uint64_t h1 = 0;
+        uint64_t h2 = 0;
+        ComputeMeshFingerprint(other, h1, h2);
+        return data.hash1 == h1 && data.hash2 == h2;
+    }
+
+    bool RenderManager::UpdateCallbackTexture(const CallbackTexture& texture, Span<const byte> source,
+                                              Vector2i dimensions)
+    {
+        if (texture.render_manager != this || texture.resource_handle == texture.InvalidHandle())
+        {
+            return false;
+        }
+        return texture_database->callback_database.UpdateTexture(render_interface, texture.resource_handle, source,
+                                                                 dimensions);
     }
 
     bool RenderManager::ReleaseTexture(const String& texture_source, const SharedPtr<ResourceContext>& resources)

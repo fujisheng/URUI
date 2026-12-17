@@ -21,6 +21,7 @@ namespace URUI.Controls
         bool moved;
 
         internal override bool HasUpdateHook => generatedContent || (GetType() != typeof(ScrollView) && HasCustomUpdateHook);
+        internal virtual bool StretchContentWidth => true;
         /// <summary>
         /// 文档工厂构造入口。
         /// </summary>
@@ -104,7 +105,7 @@ namespace URUI.Controls
         /// </summary>
         protected override void OnUpdate()
         {
-            if (!generatedContent || !HasLayout)
+            if (!generatedContent || !HasLayout || !StretchContentWidth)
             {
                 return;
             }

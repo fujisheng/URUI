@@ -7,7 +7,7 @@ from performance import assess
 
 class PerformanceBudgetTests(unittest.TestCase):
     def setUp(self):
-        self.raw=dict(unity='6',graphics='Metal',cpu='M4',colorSpace='Gamma',width=1280,height=720,warmup=300,samples=1000,rounds=3,allocationCounterAvailable=False,cases=[])
+        self.raw=dict(unity='6',graphics='Metal',cpu='M4',colorSpace='Linear',width=1280,height=720,warmup=300,samples=1000,rounds=3,allocationCounterAvailable=False,cases=[])
         for n in range(13):
             for r in range(3):
                 self.raw['cases'].append(dict(name=str(n),round=r,elements=100,documents=1,particles=0,synchronizeMs=[1.0]*1000,renderSubmitWallMs=[.1]*1000,allocatedBytes=[-1]*1000))
@@ -21,6 +21,6 @@ class PerformanceBudgetTests(unittest.TestCase):
         for row in candidate['cases']:row['renderSubmitWallMs']=[.301]*1000
         self.assertEqual(assess(self.raw,candidate,self.budget)['status'],'failed')
     def test_missing_round_and_environment_change_fail_closed(self):
-        candidate=copy.deepcopy(self.raw);candidate['cases'].pop();candidate['colorSpace']='Linear'
+        candidate=copy.deepcopy(self.raw);candidate['cases'].pop();candidate['colorSpace']='Gamma'
         result=assess(self.raw,candidate,self.budget)
         self.assertEqual(result['status'],'failed');self.assertGreaterEqual(len(result['errors']),2)

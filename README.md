@@ -62,13 +62,13 @@ result.Q<Button>("finish").Clicked += () => Request(Page.Lobby);
 
 ## Install Core
 
-In Unity Package Manager, choose **Install package from git URL** and paste this address to install the Core runtime at **0.8.0-preview.1**.
+In Unity Package Manager, choose **Install package from git URL** and paste this address to install the Core runtime at **0.9.0-preview.1**.
 
 ```text
-https://github.com/fujisheng/URUI.git?path=/Packages/com.fujisheng.urui#v0.8.0-preview.1
+https://github.com/fujisheng/URUI.git?path=/Packages/com.fujisheng.urui#v0.9.0-preview.1
 ```
 
-Core includes the controls, renderer and sample scenes. Add Effect for visual effects or Authoring for the editor workbench. The release includes a downloadable UPM package for each module. [Release and downloads](https://github.com/fujisheng/URUI/releases/tag/v0.8.0-preview.1) · [Installation guide](Packages/com.fujisheng.urui/Documentation~/INSTALL.md)
+Core includes the controls, renderer and sample scenes. Add Effect for visual effects or Authoring for the editor workbench. The release includes a downloadable UPM package for each module. [Release and downloads](https://github.com/fujisheng/URUI/releases/tag/v0.9.0-preview.1) · [Installation guide](Packages/com.fujisheng.urui/Documentation~/INSTALL.md)
 
 ## What you can build
 

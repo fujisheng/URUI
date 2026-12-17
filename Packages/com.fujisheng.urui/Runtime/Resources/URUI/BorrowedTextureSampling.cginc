@@ -12,6 +12,7 @@ SamplerState sampler_MainTex;
 // 3: native top-row-first, pre-linearized premultiplied RGBAHalf atlas (1-tap hardware SampleLevel).
 // 4: borrowed Unity opaque (no alpha channel) Clamp+Bilinear texture (1-tap hardware SampleLevel, flipped V).
 // 5: borrowed Unity UNorm alpha Clamp+Bilinear texture (1-tap hardware SampleLevel with exact a==1 / a==0 early-out).
+// 6: native top-row-first, R8 monochrome glyph atlas (1-tap hardware SampleLevel.r -> float4(a,a,a,a), no V-flip).
 float _UruiBorrowedTexture;
 // Registered base level: width, height, reciprocal width, reciprocal height.
 float4 _UruiSourceSize;
@@ -25,7 +26,7 @@ void UruiBilinearTexelCoords(float2 sourceSize, float borrowed, float2 uv, int s
     bool repY = (sampling & 2) != 0;
     float u = repX ? frac(uv.x) : saturate(uv.x);
     float v = repY ? frac(uv.y) : saturate(uv.y);
-    bool flipV = (borrowed > 0.5 && borrowed < 1.5) || borrowed > 3.5;
+    bool flipV = (borrowed > 0.5 && borrowed < 1.5) || (borrowed > 3.5 && borrowed < 5.5);
     float pixelX = u * sourceSize.x - 0.5;
     float pixelY = (flipV ? 1.0 - v : v) * sourceSize.y - 0.5;
     float baseX = floor(pixelX);
@@ -51,6 +52,11 @@ float4 UruiConvertLoadedTexel(float4 value, float borrowed)
     if (borrowed > 2.5 && borrowed < 3.5)
     {
         return value;
+    }
+    if (borrowed > 5.5)
+    {
+        float a = value.r;
+        return float4(a, a, a, a);
     }
     value.rgb *= value.a;
     return value;
@@ -82,16 +88,18 @@ float4 UruiSampleTexture(Texture2D<float4> inputTexture, SamplerState inputSampl
         // Exact 1-tap hardware path for borrowed UNorm RGBA Clamp+Bilinear textures (kind=5):
         // Because all 4 texels satisfy a_ij in [0, 1], c.a >= 1-1e-6 implies all a_ij == 1 (exact premul),
         // and c.a <= 0 implies all a_ij == 0 (exact zero). Only translucent edges fall through to 4-tap Load.
-        if (borrowed > 4.5)
+        if (borrowed > 4.5 && borrowed < 5.5)
         {
             float4 c = inputTexture.SampleLevel(inputSampler, float2(uv.x, 1.0 - uv.y), 0);
             if (c.a >= 0.999999) return c;
             if (c.a <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
         }
-#ifdef UNITY_COLORSPACE_GAMMA
-        if (borrowed < 0.5)
-            return inputTexture.SampleLevel(inputSampler, uv, 0);
-#endif
+        // Native top-row-first R8 monochrome glyph atlas (kind=6): hardware bilinear R -> linear coverage (a,a,a,a).
+        if (borrowed > 5.5)
+        {
+            float a = inputTexture.SampleLevel(inputSampler, uv, 0).r;
+            return float4(a, a, a, a);
+        }
     }
 
     int x0, x1, y0, y1;

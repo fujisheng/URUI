@@ -293,6 +293,11 @@ namespace URUI.Hosting
             {
                 return default;
             }
+            NativeMethods.NativeHeapStats heap = default;
+            if (NativeMethods.urui_native_heap_stats(host.SurfaceHandle, out var rawHeap) == NativeStatus.Ok)
+            {
+                heap = rawHeap;
+            }
             return new SurfaceRenderingStatistics(
                 ready: true,
                 loadedDocuments: loadedDocuments.Count,
@@ -306,7 +311,13 @@ namespace URUI.Hosting
                 nativePlanAllocatedBytes: host.NativePlanAllocatedBytes,
                 geometryUploadBytes: host.GeometryUploadBytes,
                 parameterUploadBytes: host.ParameterUploadBytes,
-                parameterCopyBytes: host.ParameterCopyBytes);
+                parameterCopyBytes: host.ParameterCopyBytes,
+                nativeHeapDomBytes: checked((long)heap.DomBytes),
+                nativeHeapStyleBytes: checked((long)heap.StyleBytes),
+                nativeHeapGeometryBytes: checked((long)heap.GeometryBytes),
+                nativeHeapAtlasBytes: checked((long)heap.AtlasBytes),
+                nativeHeapPlanBytes: checked((long)heap.PlanBytes),
+                nativeHeapTotalBytes: checked((long)heap.TotalBytes));
         }
 
         internal void MarkDocumentLoaded(Document document)

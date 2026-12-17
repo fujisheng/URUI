@@ -1,13 +1,18 @@
 # Changelog
 
-## Unreleased — New Unity Input System, Spatial Navigation & TouchScreenKeyboard
+## 0.9.0-preview.1 — Linear Pipeline, Native ABI15, VirtualListLayout & Unity Input System
 
-- Decoupled `SurfaceInput` polling behind `ISurfaceInputSource` and `UnityInputBackend` (`Auto`, `InputSystem`, `Legacy`, `Custom`) with `#if ENABLE_LEGACY_INPUT_MANAGER` isolation so `URUI.Runtime` maintains zero hard package dependencies and zero legacy `UnityEngine.Input` calls under Input System Only builds.
-- Added conditional assembly `URUI.InputSystem` providing:
-  - `InputSystemSurfaceInputSource`: zero-GC Mouse/Touchscreen/Pen/Keyboard polling with Touch -> Pen -> Mouse priority arbitration, same-frame tap handling, cross-platform `InputSettings.ScrollDeltaBehavior` wheel normalization, keyboard hot-swap, buffered text/UTF-16 surrogate input, and explicit OS IME (`SetIMEEnabled` / `SetIMECursorPosition`) lifecycle.
-  - `InputActionSurfaceInputSource`: `InputActionMap` / `InputActionAsset` integration with stick/D-pad repeat handling for `Navigate`, `Submit`, `Cancel`, and cooperative text editing.
-- Added zero-GC geometric spatial navigation (`SurfaceInput.Navigate`), `Submit()`, `Cancel()`, and `VirtualKeyboardController` for mobile `TouchScreenKeyboard` editing/submission/cancel restoration.
-- Migrated **Tideglass Beacon** shortcuts in `TideglassDemo` to URUI `KeyDownEvent` callbacks for full compatibility with Input System Only projects.
+- **Linear-Only Color Pipeline & ABI15**: Standardized URUI Core and URUI Effect strictly on Unity Linear color space (`QualitySettings.activeColorSpace == ColorSpace.Linear`), removing legacy Gamma shader/test branches and obsolete debug directories. Upgraded native bridge to **ABI15 / render-plan9 / element4 / 177 production exports** across all 7 target platforms (`macOS ARM64/x86_64`, `Windows x86_64`, `Android ARM64/x86_64`, `iOS ARM64`, `WebGL wasm32`).
+- **Rendering, Glyph Atlas & Cold-Start Optimizations**:
+  - Switched dynamic CJK/font glyph atlases to A8 monochrome R8 shelf packing with per-frame `resourceSerial` polling suppression, cutting glyph atlas VRAM and upload overhead by 75%–93.75%.
+  - Added 4-compile hysteresis caching (`prevStaticLayerStates`) for static image/filter layers, single-leaf opacity fast paths, text-fit convergence optimizations, and anti-cost-shifting conservation benchmarks (`Tools/Performance/compare_conservation.py`).
+- **General Virtual List Architecture**: Added engine-agnostic `VirtualListLayout` and `VirtualListController` supporting vertical/horizontal flow, multi-column grids, positive/negative spacing, and variable item sizes.
+- **Unity Input System, Spatial Navigation & TouchScreenKeyboard**:
+  - Decoupled `SurfaceInput` polling behind `ISurfaceInputSource` and `UnityInputBackend` (`Auto`, `InputSystem`, `Legacy`, `Custom`) with `#if ENABLE_LEGACY_INPUT_MANAGER` isolation so `URUI.Runtime` maintains zero hard package dependencies and zero legacy `UnityEngine.Input` calls under Input System Only builds.
+  - Added conditional assembly `URUI.InputSystem` providing `InputSystemSurfaceInputSource` (zero-GC Mouse/Touchscreen/Pen/Keyboard polling, Touch -> Pen -> Mouse arbitration, same-frame tap handling, cross-platform wheel normalization, keyboard hot-swap, UTF-16 surrogates, explicit OS IME lifecycle) and `InputActionSurfaceInputSource` (`InputActionMap`/`InputActionAsset` navigation repeat and cooperative text editing).
+  - Added zero-GC geometric spatial navigation (`SurfaceInput.Navigate`), `Submit()`, `Cancel()`, and `VirtualKeyboardController` for mobile `TouchScreenKeyboard` editing/submission/cancel restoration.
+  - Migrated **Tideglass Beacon** shortcuts in `TideglassDemo` to URUI `KeyDownEvent` callbacks for full compatibility with Input System Only projects.
+- **Play Mode Live Reload & Teardown Stability**: Added Unity Editor Play Mode HTML/CSS hot reload (including `EffectLiveReloadMount`), froze `UnityUIClock` during Play Mode application quit teardown, fixed wasm32 event size alignment, and deferred URP RenderGraph draws when hitting full submission budget.
 
 ## 0.8.0-preview.1 — Native ABI14, rendering statistics and Tideglass Beacon
 

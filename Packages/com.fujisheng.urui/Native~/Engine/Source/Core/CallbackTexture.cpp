@@ -106,6 +106,17 @@ namespace URUI
         return Texture(texture);
     }
 
+    bool CallbackTextureSource::UpdateTexture(RenderManager& render_manager, Span<const byte> source,
+                                              Vector2i dimensions) const
+    {
+        auto it = textures.find(&render_manager);
+        if (it == textures.end() || !it->second)
+        {
+            return false;
+        }
+        return RenderManagerAccess::UpdateCallbackTexture(&render_manager, it->second, source, dimensions);
+    }
+
     void CallbackTextureSource::ReleaseTextures(RenderManager& render_manager) const
     {
         textures.erase(&render_manager);

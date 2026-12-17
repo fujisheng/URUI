@@ -1,6 +1,6 @@
 # Controls Guide
 
-Matches Core `0.8.0-preview.1`, namespace `URUI.Controls`. Acquire elements via `document.Create<T>()` or `document.Q<T>()`. For common hierarchy and state APIs see [Document & Element API](API.md); for every signature and base class see [Public API Reference](REFERENCE.md).
+Matches Core `0.9.0-preview.1`, namespace `URUI.Controls`. Acquire elements via `document.Create<T>()` or `document.Q<T>()`. For common hierarchy and state APIs see [Document & Element API](API.md); for every signature and base class see [Public API Reference](REFERENCE.md).
 
 ## HTML Mapping & Control Types
 

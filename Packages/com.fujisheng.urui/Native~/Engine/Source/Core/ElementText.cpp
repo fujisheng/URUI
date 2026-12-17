@@ -690,7 +690,7 @@ namespace URUI
         geometry.resize(mesh_list.size());
         for (size_t i = 0; i < mesh_list.size(); i++)
         {
-            if (!geometry[i].geometry || geometry[i].geometry.GetMesh() != mesh_list[i].mesh)
+            if (!geometry[i].geometry || !geometry[i].geometry.MatchesMesh(mesh_list[i].mesh))
             {
                 geometry[i].geometry = render_manager.MakeGeometry(std::move(mesh_list[i].mesh));
             }

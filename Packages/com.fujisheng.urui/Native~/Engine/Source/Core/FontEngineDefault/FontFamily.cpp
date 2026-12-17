@@ -52,7 +52,7 @@ namespace URUI
             return nullptr;
         }
 
-        return matching_face->GetHandle(size, true);
+        return matching_face->GetHandle(size, false);
     }
 
     auto FontFamily::AddFace(FontFaceHandleFreetype ft_face, Style::FontStyle style, Style::FontWeight weight,

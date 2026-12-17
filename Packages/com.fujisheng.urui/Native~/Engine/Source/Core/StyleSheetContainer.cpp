@@ -321,24 +321,18 @@ namespace URUI
 
         auto it_other_begin = other.media_blocks.begin();
 
-#if 0
-	// If the last block here has the same media requirements as the first block in other, we can safely merge them
-	// while retaining correct specificity of all properties. This is essentially an optimization to avoid more
-	// style sheet merging later on.
-	if (!media_blocks.empty() && !other.media_blocks.empty())
-	{
-		MediaBlock& block_local = media_blocks.back();
-		const MediaBlock& block_other = other.media_blocks.front();
-		if (block_local.properties.GetProperties() == block_other.properties.GetProperties())
-		{
-			// Now we can safely merge the two style sheets.
-			block_local.stylesheet = block_local.stylesheet->CombineStyleSheet(*block_other.stylesheet);
-
-			// And we need to skip the first media block in the 'other' style sheet, since we merged it just now.
-			++it_other_begin;
-		}
-	}
-#endif
+        // 合并相邻且媒体查询修饰符与条件完全一致的块，避免冷启动时重复合并与构建索引。
+        if (!media_blocks.empty() && !other.media_blocks.empty())
+        {
+            MediaBlock& block_local = media_blocks.back();
+            const MediaBlock& block_other = other.media_blocks.front();
+            if (block_local.modifier == block_other.modifier &&
+                block_local.properties.GetProperties() == block_other.properties.GetProperties())
+            {
+                block_local.stylesheet = block_local.stylesheet->CombineStyleSheet(*block_other.stylesheet);
+                ++it_other_begin;
+            }
+        }
 
         // Add all the other blocks into ours.
         for (auto it = it_other_begin; it != other.media_blocks.end(); ++it)

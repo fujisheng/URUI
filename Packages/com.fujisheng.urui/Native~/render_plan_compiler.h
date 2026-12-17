@@ -249,6 +249,13 @@ namespace URUI::RenderPlan
         bool sourceReady = false;
         bool unityBlend = false;
         bool localImage = false;
+        bool staticImage = false;
+    };
+
+    struct StaticLayerStability
+    {
+        uint64_t version = 0;
+        uint32_t stableCount = 0;
     };
 
     struct SourceSnapshot
@@ -503,6 +510,8 @@ namespace URUI::RenderPlan
         uint64_t sortBuilds = 0;
         uint64_t planReuses = 0;
         uint64_t geometrySearches = 0;
+        Buffer<StaticLayerStability> prevStaticLayerStates;
+        Buffer<StaticLayerStability> nextStaticLayerStates;
         Frame* compiling = nullptr;
 
         Frame* Find(uint64_t token) noexcept;
@@ -566,6 +575,10 @@ namespace URUI::RenderPlan
         AllocationCounters Allocations() const noexcept
         {
             return counters;
+        }
+        size_t GetLiveBytes() const noexcept
+        {
+            return geometryBudget.retained + frameBudget.retained;
         }
         uint64_t SortBuilds() const noexcept
         {

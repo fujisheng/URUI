@@ -243,6 +243,13 @@ namespace URUI
         bool has_set_size = false;
         bool is_kerning_enabled = IsKerningEnabled(text_shaping_context);
 
+        // 先确保本次字符串所需字形已装载，再统一执行增量打包与页纹理更新。
+        for (auto it_scan = StringIteratorU8(string); it_scan; ++it_scan)
+        {
+            Character character = *it_scan;
+            GetOrAppendGlyph(character);
+        }
+
         UpdateLayersOnDirty();
 
         // Fetch the requested configuration and generate the geometry for each one.
@@ -344,11 +351,10 @@ namespace URUI
     {
         bool result = false;
 
-        // If we are dirty, regenerate all the layers and increment the version
+        // 增量追加保留既有字形 UV 与页句柄，不递增 handle version，避免已生成文本网格无效重建。
         if (is_layers_dirty && base_layer)
         {
             is_layers_dirty = false;
-            ++version;
 
             // Regenerate all the layers.
             // Note: The layer regeneration needs to happen in the order in which the layers were created,
